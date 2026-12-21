@@ -55,6 +55,9 @@ CREATE TABLE dbo.Company
     CONSTRAINT PK_Company
         PRIMARY KEY CLUSTERED (CompanyId),
 
+    CONSTRAINT CK_Company_Identification_NotBlank CHECK (LEN(LTRIM(RTRIM(Identification))) > 0),
+    CONSTRAINT CK_Company_BusinessName_NotBlank CHECK (LEN(LTRIM(RTRIM(BusinessName))) > 0),
+
     CONSTRAINT UQ_Company_Identification
         UNIQUE NONCLUSTERED (Identification)
 );

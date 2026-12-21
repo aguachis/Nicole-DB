@@ -14,7 +14,7 @@ BEGIN
     SET NOCOUNT ON;
 
     DECLARE @TypeId CHAR(2),
-            @Normalized NVARCHAR(64),
+            @Normalized NVARCHAR(20),
             @IdentificationResultCode INT,
             @IdentificationResultMessage NVARCHAR(250);
 
@@ -42,7 +42,7 @@ BEGIN
     EXEC dbo.P_Identification_ValidateInput
         @IdentificationTypeCode = @IdentificationTypeCode,
         @Identification = @Identification,
-        @PersonKind = NULL,
+        @PersonType = NULL,
         @IdentificationTypeId = @TypeId OUTPUT,
         @NormalizedIdentification = @Normalized OUTPUT,
         @ResultCode = @IdentificationResultCode OUTPUT,
@@ -78,7 +78,7 @@ BEGIN
 
     SELECT
            p.PersonId,
-           p.PersonKind,
+           p.PersonType,
            p.LegalName,
            p.TradeName,
            pi.PersonIdentificationId,

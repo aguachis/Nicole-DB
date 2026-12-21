@@ -1,16 +1,7 @@
 # Entidad: Person
 
-`dbo.Person` es el maestro global de personas naturales y jurídicas. Es compartido por usuarios, representantes de empresa y clientes; no contiene datos comerciales ni contactos de un tenant.
+`Person` es el maestro global compartido por usuarios, representantes de empresa y clientes. Cada persona tiene un [tipo obligatorio](person-type.md) y un nombre legal no vacío. Los nombres personales, el nombre comercial y el teléfono global son opcionales. Si se registra el teléfono global, debe contener un valor.
 
-| Campo | Tipo | Regla |
-| --- | --- | --- |
-| `PersonId` | `uniqueidentifier` | PK. |
-| `PersonKind` | `char(1)` | FK a `PersonType`: `N` natural o `J` jurídica. |
-| `LegalName` | `nvarchar(250)` | Obligatorio y no vacío. |
-| `TradeName` | `nvarchar(250)` | Opcional. |
-| `Status` | `char(1)` | FK a `EntityStatus`; predeterminado `A`. |
-| auditoría | fechas y actor | Creación y actualización. |
+Las identificaciones están en `PersonIdentification`. Una persona puede tener varias identificaciones y ser cliente de varias empresas. La dirección de facturación, el correo, el teléfono comercial y las condiciones de cada empresa se mantienen en [Client](client.md).
 
-`Person` no tiene cédula, RUC, correo, teléfono ni dirección. Las identificaciones están en `PersonIdentification`; los datos comerciales están en `Client` y pertenecen a una `Company` concreta.
-
-La misma persona puede tener varias identificaciones y ser cliente de varias empresas, pero cada identificación normalizada corresponde a una sola persona global.
+[DDL de Person](../../../tables/03-create-table-person.sql) · [Maestro global de personas e identificaciones](global-tax-identity-registry.md)

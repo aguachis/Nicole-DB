@@ -16,5 +16,6 @@ VALUES
 
 INSERT dbo.PersonType(PersonTypeId,Name,Description,Status)
 VALUES ('N',N'Persona natural',N'Persona individual con identidad civil','A'),
-       ('J',N'Persona juridica',N'Entidad legal','A');
+       ('J',N'Persona juridica',N'Entidad legal','A'),
+       ('P',N'Persona pública',N'Entidad pública','A');
 GO

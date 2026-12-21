@@ -50,8 +50,3 @@ CREATE TABLE dbo.Client
         REFERENCES dbo.PersonIdentification (PersonIdentificationId, PersonId)
 );
 GO
-
-CREATE INDEX IX_Client_Company_Status
-    ON dbo.Client (CompanyId, Status)
-    INCLUDE (PersonId, DefaultBillingIdentificationId, CreditLimit, PaymentTermDays);
-GO

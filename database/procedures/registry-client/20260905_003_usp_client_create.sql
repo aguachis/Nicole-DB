@@ -16,7 +16,7 @@ CREATE OR ALTER PROCEDURE dbo.P_Client_Create
     @CorrelationId UNIQUEIDENTIFIER = NULL,
     @IdentificationTypeCode VARCHAR(32) = NULL,
     @Identification NVARCHAR(64) = NULL,
-    @PersonKind CHAR(1) = NULL,
+    @PersonType CHAR(1) = NULL,
     @LegalName NVARCHAR(250) = NULL,
     @TradeName NVARCHAR(250) = NULL
 AS
@@ -27,7 +27,7 @@ BEGIN
     DECLARE @Now DATETIME2(3) = SYSUTCDATETIME(),
             @ClientId UNIQUEIDENTIFIER = NEWID(),
             @TypeId CHAR(2),
-            @Normalized NVARCHAR(64),
+            @Normalized NVARCHAR(20),
             @ResolvedIdentificationId BIGINT,
             @ExistingPersonStatus CHAR(1),
             @IdentificationResultCode INT,
@@ -36,7 +36,7 @@ BEGIN
     SET @CorrelationId = COALESCE(@CorrelationId, NEWID());
     SET @IdentificationTypeCode = NULLIF(UPPER(LTRIM(RTRIM(@IdentificationTypeCode))), '');
     SET @Identification = NULLIF(LTRIM(RTRIM(@Identification)), N'');
-    SET @PersonKind = NULLIF(UPPER(LTRIM(RTRIM(@PersonKind))), '');
+    SET @PersonType = NULLIF(UPPER(LTRIM(RTRIM(@PersonType))), '');
     SET @LegalName = NULLIF(LTRIM(RTRIM(@LegalName)), N'');
     SET @TradeName = NULLIF(LTRIM(RTRIM(@TradeName)), N'');
 
@@ -66,10 +66,10 @@ BEGIN
         SET @Normalized = dbo.fn_NormalizeIdentification(@Identification);
 
         IF @IdentificationTypeCode IS NULL OR @Normalized IS NULL OR @Normalized = N''
-           OR @PersonKind IS NULL OR @PersonKind NOT IN ('N', 'J') OR @LegalName IS NULL
+           OR @PersonType IS NULL OR @PersonType NOT IN ('N', 'J', 'P') OR @LegalName IS NULL
         BEGIN
             SELECT CAST(1001 AS INT) AS result_code,
-                   N'Identification type, identification, person kind, and legal name are required when PersonId is null.' AS result_message,
+                   N'Identification type, identification, person type, and legal name are required when PersonId is null.' AS result_message,
                    @CorrelationId AS correlation_id,
                    CAST(NULL AS NVARCHAR(20)) AS operation;
             RETURN;
@@ -78,7 +78,7 @@ BEGIN
         EXEC dbo.P_Identification_ValidateInput
             @IdentificationTypeCode = @IdentificationTypeCode,
             @Identification = @Identification,
-            @PersonKind = @PersonKind,
+            @PersonType = @PersonType,
             @IdentificationTypeId = @TypeId OUTPUT,
             @NormalizedIdentification = @Normalized OUTPUT,
             @ResultCode = @IdentificationResultCode OUTPUT,
@@ -94,7 +94,7 @@ BEGIN
         END;
     END
     ELSE IF @IdentificationTypeCode IS NOT NULL OR @Identification IS NOT NULL
-         OR @PersonKind IS NOT NULL OR @LegalName IS NOT NULL OR @TradeName IS NOT NULL
+         OR @PersonType IS NOT NULL OR @LegalName IS NOT NULL OR @TradeName IS NOT NULL
     BEGIN
         SELECT CAST(1001 AS INT) AS result_code,
                N'Manual person fields cannot be supplied when PersonId is provided.' AS result_message,
@@ -132,11 +132,11 @@ BEGIN
 
                 INSERT dbo.Person
                 (
-                    PersonId, PersonKind, LegalName, TradeName, Status, CreatedBy, CreatedAt
+                    PersonId, PersonType, LegalName, TradeName, Status, CreatedBy, CreatedAt
                 )
                 VALUES
                 (
-                    @PersonId, @PersonKind, @LegalName, @TradeName, 'A', CONVERT(NVARCHAR(80), @UserId), @Now
+                    @PersonId, @PersonType, @LegalName, @TradeName, 'A', CONVERT(NVARCHAR(80), @UserId), @Now
                 );
 
                 INSERT dbo.PersonIdentification

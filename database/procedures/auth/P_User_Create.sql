@@ -24,7 +24,7 @@ CREATE OR ALTER PROCEDURE dbo.P_User_Create
     @ProfileId UNIQUEIDENTIFIER,
     @PersonId UNIQUEIDENTIFIER = NULL,
     @PersonIdentificationTypeCode VARCHAR(32) = NULL,
-    @PersonIdentification NVARCHAR(20) = NULL,
+    @PersonIdentification NVARCHAR(64) = NULL,
     @PersonFirstName NVARCHAR(200) = NULL,
     @PersonMiddleName NVARCHAR(80) = NULL,
     @PersonLastName NVARCHAR(80) = NULL,
@@ -45,7 +45,7 @@ BEGIN
     DECLARE @UserProfileId UNIQUEIDENTIFIER;
     DECLARE @ExistingPersonStatus CHAR(1);
     DECLARE @ValidatedPersonIdentificationTypeId CHAR(2);
-    DECLARE @NormalizedPersonIdentification NVARCHAR(64);
+    DECLARE @NormalizedPersonIdentification NVARCHAR(20);
     DECLARE @IdentificationResultCode INT;
     DECLARE @IdentificationResultMessage NVARCHAR(250);
 
@@ -248,7 +248,7 @@ BEGIN
             EXEC dbo.P_Identification_ValidateInput
                 @IdentificationTypeCode = @PersonIdentificationTypeCode,
                 @Identification = @PersonIdentification,
-                @PersonKind = 'N',
+                @PersonType = 'N',
                 @IdentificationTypeId = @ValidatedPersonIdentificationTypeId OUTPUT,
                 @NormalizedIdentification = @NormalizedPersonIdentification OUTPUT,
                 @ResultCode = @IdentificationResultCode OUTPUT,
@@ -301,7 +301,7 @@ BEGIN
                 INSERT INTO dbo.Person
                 (
                     PersonId,
-                    PersonKind,
+                    PersonType,
                     FirstName,
                     MiddleName,
                     LastName,

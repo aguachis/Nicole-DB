@@ -113,7 +113,7 @@ BEGIN
         p.FirstName AS firstName,
         pi.Identification AS identification,
         p.Phone AS phone,
-        p.PersonKind,
+        p.PersonType,
         p.LegalName,
         p.TradeName,
         pi.IdentificationTypeCode

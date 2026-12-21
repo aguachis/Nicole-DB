@@ -39,7 +39,7 @@ CREATE OR ALTER PROCEDURE dbo.P_Auth_Register
     @Email NVARCHAR(150),
     @PasswordHash NVARCHAR(500),
     @PersonIdentificationTypeCode VARCHAR(32),
-    @PersonIdentification NVARCHAR(20),
+    @PersonIdentification NVARCHAR(64),
     @PersonName NVARCHAR(200),
     @PersonLastName NVARCHAR(80) = NULL,
     @PersonPhone NVARCHAR(50) = NULL,
@@ -62,7 +62,7 @@ BEGIN
     DECLARE @UserProfileId UNIQUEIDENTIFIER;
     DECLARE @CreatedBy NVARCHAR(80);
     DECLARE @ValidatedPersonIdentificationTypeId CHAR(2);
-    DECLARE @NormalizedPersonIdentification NVARCHAR(64);
+    DECLARE @NormalizedPersonIdentification NVARCHAR(20);
     DECLARE @IdentificationResultCode INT;
     DECLARE @IdentificationResultMessage NVARCHAR(250);
 
@@ -112,7 +112,7 @@ BEGIN
         EXEC dbo.P_Identification_ValidateInput
             @IdentificationTypeCode = @PersonIdentificationTypeCode,
             @Identification = @PersonIdentification,
-            @PersonKind = 'N',
+            @PersonType = 'N',
             @IdentificationTypeId = @ValidatedPersonIdentificationTypeId OUTPUT,
             @NormalizedIdentification = @NormalizedPersonIdentification OUTPUT,
             @ResultCode = @IdentificationResultCode OUTPUT,
@@ -192,7 +192,7 @@ BEGIN
             INSERT INTO dbo.Person
             (
                 PersonId,
-                PersonKind,
+                PersonType,
                 FirstName,
                 MiddleName,
                 LastName,

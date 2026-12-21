@@ -56,10 +56,6 @@ CREATE TABLE dbo.UserProfileAudit
 );
 GO
 
-CREATE NONCLUSTERED INDEX IX_UserProfileAudit_User_Company_Profile_OccurredAt
-    ON dbo.UserProfileAudit (UserId, CompanyId, ProfileId, OccurredAt DESC);
-GO
-
 CREATE TRIGGER dbo.TR_UserProfileAudit_AppendOnly
 ON dbo.UserProfileAudit
 INSTEAD OF UPDATE, DELETE

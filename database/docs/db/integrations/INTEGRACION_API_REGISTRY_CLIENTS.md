@@ -31,10 +31,12 @@ La consulta externa se ejecuta únicamente en el backend. No se guarda en SQL su
 | `PATCH /api/clients/{clientId}` | `P_Client_Update` | Identificación facturable de la misma persona y datos comerciales locales. |
 | `POST /api/clients/{clientId}/deactivate` | `P_Client_Deactivate` | Ninguna entrada adicional. |
 
-Para una persona existente, el backend envía `PersonId` y `DefaultBillingIdentificationId`. Para una identidad inexistente, envía `PersonId = NULL`, `identificationTypeCode`, `identification`, `personKind`, `legalName` y `tradeName` opcional. El procedimiento crea la persona, su identificación y el cliente en una transacción; si otra empresa creó la misma identificación en paralelo, reutiliza la identidad global sin sobrescribirla.
+Para una persona existente, el backend envía `PersonId` y `DefaultBillingIdentificationId`. Para una identidad inexistente, envía `PersonId = NULL`, `identificationTypeCode`, `identification`, `personType`, `legalName` y `tradeName` opcional. El procedimiento crea la persona, su identificación y el cliente en una transacción; si otra empresa creó la misma identificación en paralelo, reutiliza la identidad global sin sobrescribirla.
 
-`identificationTypeCode` debe ser el `Code` del lookup y el procedimiento aplica la misma política que registro y usuarios: tipo con `Status = 'A'`, longitud, regla solo-numérica y compatibilidad con `personKind`. Una identificación histórica cuyo tipo quede inactivo puede conservarse para consulta, pero no puede seleccionarse como identificación facturable ni usarse para una captura nueva.
+`identificationTypeCode` debe ser el `Code` del lookup y el procedimiento aplica la misma política que registro y usuarios: tipo con `Status = 'A'`, longitud, regla solo-numérica y compatibilidad con `personType`. Una identificación histórica cuyo tipo quede inactivo puede conservarse para consulta, pero no puede seleccionarse como identificación facturable ni usarse para una captura nueva.
 
 Dirección, correo y teléfono siempre se confirman como valores de `Client` del tenant del usuario autenticado. Una sugerencia externa nunca se persiste automáticamente.
 
 Los procedimientos de alta, actualización y desactivación de cliente devuelven el estado en RS1 y, solo si es exitoso, los datos del cliente en RS2. Las excepciones técnicas se propagan como errores SQL y deben traducirse a errores HTTP sanitizados. Los códigos SQL no son códigos HTTP; véase `INTEGRACION_API_DATABASE_STORED_PROCEDURE_CONTRACT.md`.
+
+`personType` admite `N` (natural), `J` (jurídica) y `P` (pública); `P` usa `AllowsLegalEntity`. La identificación visible y normalizada admite hasta 20 caracteres, sujetos a la metadata del tipo. El teléfono global opcional de `Person` es independiente del teléfono, correo, dirección de facturación y condiciones comerciales de `Client` por empresa.

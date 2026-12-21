@@ -11,9 +11,9 @@ CREATE OR ALTER PROCEDURE dbo.P_Identification_ValidateInput
 (
     @IdentificationTypeCode VARCHAR(32),
     @Identification NVARCHAR(64),
-    @PersonKind CHAR(1) = NULL,
+    @PersonType CHAR(1) = NULL,
     @IdentificationTypeId CHAR(2) OUTPUT,
-    @NormalizedIdentification NVARCHAR(64) OUTPUT,
+    @NormalizedIdentification NVARCHAR(20) OUTPUT,
     @ResultCode INT OUTPUT,
     @ResultMessage NVARCHAR(250) OUTPUT
 )
@@ -29,9 +29,9 @@ BEGIN
             @AllowsLegalEntity BIT;
 
     SET @IdentificationTypeCode = NULLIF(UPPER(LTRIM(RTRIM(@IdentificationTypeCode))), '');
-    SET @PersonKind = NULLIF(UPPER(LTRIM(RTRIM(@PersonKind))), '');
+    SET @PersonType = NULLIF(UPPER(LTRIM(RTRIM(@PersonType))), '');
     SET @IdentificationTypeId = NULL;
-    SET @NormalizedIdentification = dbo.fn_NormalizeIdentification(@Identification);
+    SET @NormalizedIdentification = NULL;
     SET @ResultCode = 0;
     SET @ResultMessage = N'Identification is valid.';
 
@@ -42,17 +42,25 @@ BEGIN
         RETURN;
     END;
 
-    IF @NormalizedIdentification IS NULL OR @NormalizedIdentification = N''
+    IF @Identification IS NULL OR DATALENGTH(@Identification) > 40 OR LEN(LTRIM(RTRIM(@Identification))) = 0
     BEGIN
         SET @ResultCode = 1001;
         SET @ResultMessage = N'Identification is required.';
         RETURN;
     END;
 
-    IF @PersonKind IS NOT NULL AND @PersonKind NOT IN ('N', 'J')
+    SET @NormalizedIdentification = dbo.fn_NormalizeIdentification(@Identification);
+    IF @NormalizedIdentification = N''
     BEGIN
         SET @ResultCode = 1001;
-        SET @ResultMessage = N'PersonKind is invalid.';
+        SET @ResultMessage = N'Identification is required.';
+        RETURN;
+    END;
+
+    IF @PersonType IS NOT NULL AND @PersonType NOT IN ('N', 'J', 'P')
+    BEGIN
+        SET @ResultCode = 1001;
+        SET @ResultMessage = N'PersonType is invalid.';
         RETURN;
     END;
 
@@ -84,8 +92,8 @@ BEGIN
 
     IF LEN(@NormalizedIdentification) NOT BETWEEN @MinLength AND @MaxLength
        OR (@IsNumericOnly = 1 AND @NormalizedIdentification LIKE N'%[^0-9]%')
-       OR (@PersonKind = 'N' AND @AllowsNaturalPerson = 0)
-       OR (@PersonKind = 'J' AND @AllowsLegalEntity = 0)
+       OR (@PersonType = 'N' AND @AllowsNaturalPerson = 0)
+       OR (@PersonType IN ('J', 'P') AND @AllowsLegalEntity = 0)
     BEGIN
         SET @ResultCode = 1001;
         SET @ResultMessage = N'Identification does not satisfy its configured metadata.';

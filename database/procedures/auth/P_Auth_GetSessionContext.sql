@@ -117,7 +117,7 @@ BEGIN
         u.RequiresNewPassword,
         u.MustUpdate,
         u.Status,
-        p.PersonKind AS PersonType,
+        p.PersonType AS PersonType,
         pi.IdentificationTypeId AS IdentificationType,
         pi.Identification,
         p.FirstName,

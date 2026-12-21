@@ -29,4 +29,4 @@ Los procedimientos validan permisos efectivos mediante `AppUser -> Profile -> Pr
 | Tenants | `Company`, `CompanyBranch`, `CompanyEmissionPoint`, `Client` |
 | Seguridad | `AppUser`, `Profile`, `Permission`, `ProfilePermission` |
 
-Los diagramas de relaciones están en [ER_DIAGRAM.md](ER_DIAGRAM.md) y [databse-diagrama.md](databse-diagrama.md).
+Los diagramas de relaciones están en [ER_DIAGRAM.md](ER_DIAGRAM.md) y [database-diagram.md](database-diagram.md).

@@ -66,7 +66,7 @@ En todos los casos, RS1 es el estado descrito arriba. Los resultsets de datos si
 | `P_Auth_GetSessionContext` | RS2 usuario: `UserId`, `PersonId`, `Email`, `Username`, `IsBlocked`, `RequiresNewPassword`, `MustUpdate`, `Status`, `PersonType`, `IdentificationType`, `Identification`, `FirstName`, `MiddleName`, `LastName`, `BusinessName`, `Phone`, `PersonEmail`, `LegalName`, `TradeName`, `IdentificationTypeCode`; RS3 empresa: `CompanyId`, `Identification`, `BusinessName`, `TradeName`, `Email`, `Currency`, `Timezone`, `LanguageCode`, `Environment`, `Status`; RS4 perfil: `ProfileId`, `CompanyId`, `Name`, `Description`, `Status`; RS5 permisos: `PermissionId`, `Code`, `Name`, `Description`, `ModuleCode`. |
 | `P_User_Create` | RS2: `UserId`, `PersonId`, `CompanyId`, `ProfileId`, `Username`, `Email`, `IsBlocked`, `RequiresNewPassword`, `MustUpdate`, `Status`, `CreatedBy`, `CreatedAt`, `UpdatedBy`, `UpdatedAt`. |
 | `P_User_Update`, `P_User_SetStatus` | RS2: `UserId`, `PersonId`, `Username`, `Email`, `IsBlocked`, `RequiresNewPassword`, `MustUpdate`, `Status`, `CreatedBy`, `CreatedAt`, `UpdatedBy`, `UpdatedAt`. |
-| `P_User_List` | RS2: `UserId`, `PersonId`, `CompanyId`, `Username`, `Email`, `IsBlocked`, `RequiresNewPassword`, `MustUpdate`, `Status`, `CreatedAt`, `UpdatedAt`, `IdentificationType`, `Identification`, `FirstName`, `LastName`, `MiddleName`, `Phone`, `lastName`, `middleName`, `firstName`, `identification`, `phone`, `PersonKind`, `LegalName`, `TradeName`, `IdentificationTypeCode`. Las asignaciones activas se consultan por `P_UserProfile_ListByUser`; no hay perfil escalar en el usuario. Las variantes de mayusculas/minusculas se mantienen como aliases independientes del resultado actual. |
+| `P_User_List` | RS2: `UserId`, `PersonId`, `CompanyId`, `Username`, `Email`, `IsBlocked`, `RequiresNewPassword`, `MustUpdate`, `Status`, `CreatedAt`, `UpdatedAt`, `IdentificationType`, `Identification`, `FirstName`, `LastName`, `MiddleName`, `Phone`, `lastName`, `middleName`, `firstName`, `identification`, `phone`, `PersonType`, `LegalName`, `TradeName`, `IdentificationTypeCode`. Las asignaciones activas se consultan por `P_UserProfile_ListByUser`; no hay perfil escalar en el usuario. Las variantes de mayusculas/minusculas se mantienen como aliases independientes del resultado actual. |
 
 ### Perfiles y catalogos
 
@@ -87,7 +87,7 @@ En todos los casos, RS1 es el estado descrito arriba. Los resultsets de datos si
 
 | Procedimiento | Resultsets posteriores a RS1 |
 | --- | --- |
-| `P_Person_ResolveIdentification` | RS2: `PersonId`, `PersonKind`, `LegalName`, `TradeName`, `PersonIdentificationId`, `IdentificationTypeCode`, `Identification`, `IsBillingAllowed`. |
+| `P_Person_ResolveIdentification` | RS2: `PersonId`, `PersonType`, `LegalName`, `TradeName`, `PersonIdentificationId`, `IdentificationTypeCode`, `Identification`, `IsBillingAllowed`. |
 | `P_Client_Create` | RS2: `client_id`, `person_id`, `default_billing_identification_id`. |
 | `P_Client_Update`, `P_Client_Deactivate` | RS2: `client_id`. |
 

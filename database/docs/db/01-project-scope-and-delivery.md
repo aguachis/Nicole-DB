@@ -46,4 +46,4 @@ Para instalaciones iniciales, el manifiesto vigente y sus indicaciones están en
 - `database/docs/db/BACKEND_DATABASE_CONTEXT.md`: índice técnico del modelo vigente para integraciones.
 - `database/docs/db/02-conventions.md`: convenciones de diseño.
 - `database/docs/db/03-new-database-working-document.md`: decisiones y bitácora técnica.
-- `database/docs/db/entities/`, `database/docs/db/stored-procedures/` y `database/docs/db/integrations/`: documentación por objeto e integración.
+- [Reglas funcionales de las entidades](entities/) y [contratos de integración](integrations/).

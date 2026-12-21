@@ -2,7 +2,7 @@
 
 ## Instalación inicial
 
-La base se define desde `database/20260905_001_crear_bd_registro_global_clientes.sql` en SQLCMD Mode. El manifiesto crea catálogos, seguridad, personas globales, clientes por empresa y procedimientos públicos.
+La base se define desde `database/00-create-empty-database.sql` en SQLCMD Mode. El manifiesto crea catálogos, seguridad, personas globales, clientes por empresa y procedimientos públicos.
 
 ## Modelo de identidad y clientes
 
@@ -10,7 +10,7 @@ Cada `AppUser` pertenece a una sola empresa tenant (`CompanyId`). Sus perfiles s
 
 | Tabla | Propiedad | Función |
 | --- | --- | --- |
-| `Person` | Global | Persona natural o jurídica, nombre legal y nombre comercial opcional. |
+| `Person` | Global | Persona natural, jurídica o pública (`N`/`J`/`P`), nombre legal y nombre comercial y teléfono global opcionales. |
 | `PersonIdentification` | Global | Identidad única por tipo y valor normalizado. |
 | `Client` | Tenant | Relación comercial y datos de contacto de una `Company` con una `Person`. |
 
@@ -20,7 +20,7 @@ El backend siempre usa `UserId` y `CompanyId` de la sesión. La resolución exig
 
 `P_Client_Create` recibe una persona existente o datos manuales confirmados. En el segundo caso crea `Person`, `PersonIdentification` y `Client` atómicamente. `P_Client_Update` y `P_Client_Deactivate` solo modifican la relación comercial de la empresa activa.
 
-Los contratos de identificación usan `IdentificationType.Code`, no `IdentificationTypeId`. `P_Identification_ValidateInput` aplica en registro, usuarios y clientes una regla única: tipo con `Status = 'A'`, valor normalizado dentro de rango, solo-numérico cuando corresponda y compatible con `PersonKind`. Un tipo inactivo se conserva para historia, pero no se admite para nuevas identidades ni como selección de facturación.
+Los contratos de identificación usan `IdentificationType.Code`, no `IdentificationTypeId`. `P_Identification_ValidateInput` aplica en registro, usuarios y clientes una regla única: tipo con `Status = 'A'`, valor normalizado dentro de rango, solo-numérico cuando corresponda y compatible con `PersonType`. Un tipo inactivo se conserva para historia, pero no se admite para nuevas identidades ni como selección de facturación.
 
 ## Relaciones críticas
 
@@ -28,3 +28,5 @@ Los contratos de identificación usan `IdentificationType.Code`, no `Identificat
 - `Client.CompanyId` delimita los contactos y condiciones comerciales.
 - `Client(DefaultBillingIdentificationId, PersonId)` prueba que la identificación facturable pertenece a la persona del cliente.
 - `Client(ClientId, CompanyId)` queda disponible para una futura FK compuesta de factura.
+
+La identificación visible y normalizada admite hasta 20 caracteres. `P` utiliza `AllowsLegalEntity`; la dirección, correo y condiciones comerciales pertenecen a `Client` por empresa. Las semillas son opcionales y se ejecutan después del bootstrap de una base nueva; no existe ruta de actualización in-place.

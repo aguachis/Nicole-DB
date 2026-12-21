@@ -1,9 +1,11 @@
 # Entidad: IdentificationType
 
-`dbo.IdentificationType` define los tipos de identificación permitidos por el maestro global, como `CEDULA`, `RUC`, `PASAPORTE` e `IDENTIFICACION_EXTERIOR`.
+La semilla de referencia incluye `RUC`, `CEDULA`, `PASAPORTE`, `CONSUMIDOR_FINAL` e `IDENTIFICACION_EXTERIOR`. Los contratos de backend y UI identifican el tipo por su `Code` único y estable. La base usa `IdentificationTypeId` para las relaciones internas.
 
-Además de su clave física `IdentificationTypeId`, cada tipo define un `Code` único y estable para contratos de backend/UI, longitudes mínima y máxima, si admite solo números, si aplica a personas naturales o jurídicas y si puede utilizarse para facturación.
+Cada tipo configura la longitud mínima y máxima, si requiere solo números, a qué personas aplica y si admite facturación. El máximo es 20 caracteres. La clasificación `N` usa `AllowsNaturalPerson`. Las clasificaciones `J` y `P` usan `AllowsLegalEntity`. Un RUC puede corresponder a una persona natural o a una organización.
 
-`Status = 'A'` es la única regla de vigencia: habilita la selección en catálogo, la resolución y las capturas nuevas. No existe una bandera `IsActive` paralela. Las identificaciones ya almacenadas de un tipo inactivo se conservan como histórico, pero no pueden seleccionarse de nuevo para facturación.
+`Status = 'A'` habilita las nuevas capturas y resoluciones y es el filtro por defecto del catálogo `IDENTIFICATION`. Las identificaciones almacenadas de un tipo inactivo se conservan como histórico. Elegir una identificación para facturación requiere además `IsBillingAllowed = 1`.
 
-`P_Identification_ValidateInput` concentra la normalización, resolución de `Code` a `IdentificationTypeId`, longitud, restricción numérica y compatibilidad con `PersonKind`. `P_Auth_Register`, `P_User_Create`, `P_Person_ResolveIdentification` y `P_Client_Create` la invocan; los contratos externos reciben o devuelven `Code`, nunca la clave física. La aplicación no debe duplicar estas reglas ni inferir que un RUC corresponde necesariamente a una persona jurídica.
+`P_Identification_ValidateInput` centraliza la normalización, la resolución del código y la validación de formato y aplicabilidad para registro, alta de usuarios, resolución de identidades y alta de clientes.
+
+[DDL de IdentificationType](../../../tables/01-create-table-identification-type.sql) · [Validación de identificaciones](../../../procedures/identity/P_Identification_ValidateInput.sql) · [Catálogo de tipos de persona](person-type.md)

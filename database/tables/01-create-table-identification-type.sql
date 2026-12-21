@@ -23,7 +23,9 @@ CREATE TABLE dbo.IdentificationType
     CONSTRAINT PK_IdentificationType PRIMARY KEY CLUSTERED (IdentificationTypeId),
     CONSTRAINT UQ_IdentificationType_Code UNIQUE NONCLUSTERED (Code),
     CONSTRAINT UQ_IdentificationType_Name UNIQUE NONCLUSTERED (Name),
-    CONSTRAINT CK_IdentificationType_Length CHECK (MinLength > 0 AND MaxLength >= MinLength),
+    CONSTRAINT CK_IdentificationType_Length CHECK (MinLength > 0 AND MaxLength >= MinLength AND MaxLength <= 20),
+    CONSTRAINT CK_IdentificationType_Code_NotBlank CHECK (LEN(LTRIM(RTRIM(Code))) > 0),
+    CONSTRAINT CK_IdentificationType_Name_NotBlank CHECK (LEN(LTRIM(RTRIM(Name))) > 0),
     CONSTRAINT CK_IdentificationType_Applicability CHECK (AllowsNaturalPerson=1 OR AllowsLegalEntity=1),
     CONSTRAINT FK_IdentificationType_Status FOREIGN KEY (Status) REFERENCES dbo.EntityStatus(StatusCode)
 );

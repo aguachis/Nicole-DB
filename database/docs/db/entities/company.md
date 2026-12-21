@@ -1,13 +1,12 @@
-# Entidad: Company
+# Empresa, sucursales y puntos de emisión
 
-`dbo.Company` representa la empresa o tenant que opera el ERP. No representa una empresa cliente: una empresa que compra productos o servicios se modela como `Person` con `PersonKind = 'J'` y se vincula mediante `Client`.
+`Company` representa a la empresa que opera el ERP. Las organizaciones compradoras se registran como `Person` de tipo `J` o `P` y se vinculan a la empresa operadora mediante [Client](client.md).
 
-Cada usuario de la aplicacion pertenece a exactamente una `Company`; la FK `AppUser.CompanyId` permite muchos usuarios por empresa.
+Una empresa puede tener un representante legal y una empresa padre. La FK exige que el padre exista, el `CHECK` impide la autorreferencia y el trigger `TR_Company_AcyclicHierarchy` serializa los cambios de jerarquía y rechaza ciclos indirectos. La identificación y la razón social son obligatorias y no pueden quedar en blanco. [DDL de Company](../../../tables/04-create-table-company.sql) · [Trigger de jerarquía](../../../triggers/01-company-hierarchy.sql)
 
-| Relación | Regla |
-| --- | --- |
-| `Company.RepresentativeId -> Person.PersonId` | Representante legal opcional. |
-| `Client.CompanyId -> Company.CompanyId` | Cada cliente pertenece a una empresa activa. |
-| `Company.ParentCompanyId -> Company.CompanyId` | Jerarquía empresarial opcional. |
+Las operaciones sobre clientes usan la empresa activa de la sesión. Cada empresa controla sus propios contactos, dirección de facturación y condiciones comerciales. La identidad se comparte en el [maestro global](global-tax-identity-registry.md).
 
-Una identidad global nunca se vuelve propiedad de una empresa por haber sido usada para crear un cliente. La empresa solo controla sus propios contactos, dirección de facturación y condiciones comerciales en `Client`.
+## Sucursales y puntos de emisión
+
+- Cada `CompanyBranch` pertenece a una empresa. Su `EstablishmentCode` es obligatorio, no admite blancos y es único dentro de esa empresa. [DDL de CompanyBranch](../../../tables/05-create-table-company-branch.sql)
+- Cada `CompanyEmissionPoint` identifica el punto desde el que se emiten documentos. Pertenece a una sucursal y su `EmissionPointCode` es obligatorio, no admite blancos y es único dentro de ella. [DDL de CompanyEmissionPoint](../../../tables/06-create-table-company-emission-point.sql)

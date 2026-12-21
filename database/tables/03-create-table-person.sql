@@ -7,7 +7,7 @@ GO
 CREATE TABLE dbo.Person
 (
     PersonId uniqueidentifier NOT NULL CONSTRAINT DF_Person_PersonId DEFAULT (NEWSEQUENTIALID()),
-    PersonKind char(1) NOT NULL,
+    PersonType char(1) NOT NULL,
     FirstName nvarchar(200) NULL,
     MiddleName nvarchar(80) NULL,
     LastName nvarchar(80) NULL,
@@ -22,7 +22,7 @@ CREATE TABLE dbo.Person
     CONSTRAINT PK_Person PRIMARY KEY CLUSTERED (PersonId),
     CONSTRAINT CK_Person_LegalName_NotBlank CHECK (LEN(LTRIM(RTRIM(LegalName)))>0),
     CONSTRAINT CK_Person_Phone_NotBlank CHECK (Phone IS NULL OR LEN(LTRIM(RTRIM(Phone))) > 0),
-    CONSTRAINT FK_Person_PersonKind FOREIGN KEY (PersonKind) REFERENCES dbo.PersonType(PersonTypeId),
+    CONSTRAINT FK_Person_PersonType FOREIGN KEY (PersonType) REFERENCES dbo.PersonType(PersonTypeId),
     CONSTRAINT FK_Person_Status FOREIGN KEY (Status) REFERENCES dbo.EntityStatus(StatusCode)
 );
 GO

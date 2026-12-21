@@ -24,7 +24,6 @@ erDiagram
         bit AllowsNaturalPerson
         bit AllowsLegalEntity
         bit IsBillingAllowed
-        bit IsActive
         char Status FK
         datetime2 CreatedAt
         datetime2 UpdatedAt
@@ -39,7 +38,11 @@ erDiagram
     }
     Person {
         uniqueidentifier PersonId PK
-        char PersonKind FK
+        char PersonType FK
+        nvarchar FirstName
+        nvarchar MiddleName
+        nvarchar LastName
+        nvarchar Phone
         nvarchar LegalName
         nvarchar TradeName
         char Status FK
@@ -210,7 +213,7 @@ erDiagram
     EntityStatus ||--o{ Permission : Status
     EntityStatus ||--o{ ProfilePermission : Status
     EntityStatus ||--o{ Client : Status
-    PersonType ||--o{ Person : PersonKind
+    PersonType ||--o{ Person : PersonType
     Person ||--o{ PersonIdentification : PersonId
     IdentificationType ||--o{ PersonIdentification : IdentificationTypeId
     AppUser o|--o{ PersonIdentification : CreatedByUserId
@@ -247,3 +250,9 @@ Las siguientes claves no pueden expresarse como una marca en una sola columna de
 | `UserProfileAudit` | FKs sin cascada a `UserProfile`, `AppUser` y `Profile`; eventos append-only identificados por `OperationCode`, `Actor` y `OccurredAt`. |
 | `PersonIdentification` | `UQ_PersonIdentification_Type_Normalized (IdentificationTypeId, NormalizedIdentification)`, `UQ_PersonIdentification_Id_Person (PersonIdentificationId, PersonId)` y el índice filtrado `UX_PersonIdentification_OnePrimaryPerPerson (PersonId) WHERE IsPrimary = 1` |
 | `Client` | `UQ_Client_Company_Person (CompanyId, PersonId)`, `UQ_Client_Client_Company (ClientId, CompanyId)` y FK de facturación `(DefaultBillingIdentificationId, PersonId)` a `PersonIdentification (PersonIdentificationId, PersonId)` |
+
+## Reglas e índices
+
+`PersonTypeId` admite solo `N`, `J` y `P`; `Person.PersonType` es obligatorio. Las identificaciones visibles y normalizadas admiten hasta 20 caracteres. `Company.ParentCompanyId` conserva su FK y CHECK de autorreferencia; `TR_Company_AcyclicHierarchy` rechaza ciclos indirectos con un bloqueo de aplicación transaccional.
+
+El inventario canúnico `database/tables/indexes/02-recommended-indexes.sql` incluye rutas por `Company(ParentCompanyId)` filtrado, `PersonIdentification(PersonId)`, `ProfilePermission(PermissionId)` y `Client(PersonId)`, además de índices para consultas de usuarios, perfiles, permisos, sucursales y clientes.

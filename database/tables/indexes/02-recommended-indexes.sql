@@ -1,8 +1,8 @@
 /*
 Script: 02-recommended-indexes.sql
 Objetivo:
-    Crear indices no unicos recomendados para las consultas principales
-    de autenticacion, pertenencia tenant y permisos efectivos.
+    Inventario canonico e idempotente de indices secundarios para relaciones,
+    jerarquia, autenticacion, pertenencia tenant y permisos efectivos.
 
 Notas:
     - No cambia reglas de negocio.
@@ -12,6 +12,7 @@ Notas:
 SET NOCOUNT ON;
 GO
 
+/* Usuarios por persona y comprobacion de FK. */
 IF NOT EXISTS (
     SELECT 1 FROM sys.indexes
     WHERE object_id = OBJECT_ID(N'dbo.AppUser')
@@ -24,6 +25,7 @@ BEGIN
 END;
 GO
 
+/* Usuarios activos por empresa. */
 IF NOT EXISTS (
     SELECT 1 FROM sys.indexes
     WHERE object_id = OBJECT_ID(N'dbo.AppUser')
@@ -36,6 +38,7 @@ BEGIN
 END;
 GO
 
+/* Perfiles de un usuario por empresa y estado. */
 IF NOT EXISTS (
     SELECT 1 FROM sys.indexes
     WHERE object_id = OBJECT_ID(N'dbo.UserProfile')
@@ -48,6 +51,7 @@ BEGIN
 END;
 GO
 
+/* Asignaciones por perfil, empresa y estado. */
 IF NOT EXISTS (
     SELECT 1 FROM sys.indexes
     WHERE object_id = OBJECT_ID(N'dbo.UserProfile')
@@ -60,6 +64,7 @@ BEGIN
 END;
 GO
 
+/* Permisos activos de un perfil. */
 IF NOT EXISTS (
     SELECT 1 FROM sys.indexes
     WHERE object_id = OBJECT_ID(N'dbo.ProfilePermission')
@@ -72,6 +77,7 @@ BEGIN
 END;
 GO
 
+/* Catalogo de permisos por modulo y estado. */
 IF NOT EXISTS (
     SELECT 1 FROM sys.indexes
     WHERE object_id = OBJECT_ID(N'dbo.Permission')
@@ -84,6 +90,7 @@ BEGIN
 END;
 GO
 
+/* Sucursales por empresa y estado. */
 IF NOT EXISTS (
     SELECT 1 FROM sys.indexes
     WHERE object_id = OBJECT_ID(N'dbo.CompanyBranch')
@@ -96,6 +103,7 @@ BEGIN
 END;
 GO
 
+/* Puntos de emision por sucursal y estado. */
 IF NOT EXISTS (
     SELECT 1 FROM sys.indexes
     WHERE object_id = OBJECT_ID(N'dbo.CompanyEmissionPoint')
@@ -108,6 +116,7 @@ BEGIN
 END;
 GO
 
+/* Clientes por empresa y estado. */
 IF NOT EXISTS (
     SELECT 1 FROM sys.indexes
     WHERE object_id = OBJECT_ID(N'dbo.Client')
@@ -116,6 +125,31 @@ IF NOT EXISTS (
 BEGIN
     CREATE NONCLUSTERED INDEX IX_Client_Company_Status
     ON dbo.Client (CompanyId, Status)
-    INCLUDE (ClientId, PersonId, Identification, BusinessName);
+    INCLUDE (PersonId, DefaultBillingIdentificationId, CreditLimit, PaymentTermDays);
 END;
+GO
+
+/* Hijos por padre. */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.Company') AND name = N'IX_Company_ParentCompanyId')
+    CREATE NONCLUSTERED INDEX IX_Company_ParentCompanyId ON dbo.Company (ParentCompanyId) WHERE ParentCompanyId IS NOT NULL;
+GO
+
+/* Identificaciones por persona y FK. */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.PersonIdentification') AND name = N'IX_PersonIdentification_PersonId')
+    CREATE NONCLUSTERED INDEX IX_PersonIdentification_PersonId ON dbo.PersonIdentification (PersonId);
+GO
+
+/* Referencias inversas a permisos. */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.ProfilePermission') AND name = N'IX_ProfilePermission_PermissionId')
+    CREATE NONCLUSTERED INDEX IX_ProfilePermission_PermissionId ON dbo.ProfilePermission (PermissionId);
+GO
+
+/* Clientes por persona y FK. */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.Client') AND name = N'IX_Client_PersonId')
+    CREATE NONCLUSTERED INDEX IX_Client_PersonId ON dbo.Client (PersonId);
+GO
+
+/* Historial de asignaciones por usuario, empresa y perfil, ordenado por fecha. */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.UserProfileAudit') AND name = N'IX_UserProfileAudit_User_Company_Profile_OccurredAt')
+    CREATE NONCLUSTERED INDEX IX_UserProfileAudit_User_Company_Profile_OccurredAt ON dbo.UserProfileAudit (UserId, CompanyId, ProfileId, OccurredAt DESC);
 GO

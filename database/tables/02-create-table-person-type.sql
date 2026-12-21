@@ -37,6 +37,8 @@ CREATE TABLE dbo.PersonType
     CONSTRAINT PK_PersonType
         PRIMARY KEY CLUSTERED (PersonTypeId),
 
+    CONSTRAINT CK_PersonType_Domain CHECK (PersonTypeId IN ('N', 'J', 'P')),
+
     CONSTRAINT UQ_PersonType_Name
         UNIQUE NONCLUSTERED (Name)
 );

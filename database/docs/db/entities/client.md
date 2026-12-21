@@ -1,17 +1,9 @@
 # Entidad: Client
 
-`dbo.Client` es la relación comercial entre una `Company` y una `Person` global. No duplica el nombre ni la identificación de la persona.
+`Client` representa la relación comercial entre una `Company` y una [persona global](person.md). Cada empresa puede tener un solo registro de cliente por persona. El nombre y las identificaciones pertenecen al maestro global, de modo que varias empresas pueden vincularse a la misma persona.
 
-| Campo | Tipo | Regla |
-| --- | --- | --- |
-| `ClientId` | `uniqueidentifier` | PK. |
-| `CompanyId` | `uniqueidentifier` | FK a `Company`. |
-| `PersonId` | `uniqueidentifier` | FK a `Person`. |
-| `DefaultBillingIdentificationId` | `bigint` | Junto con `PersonId`, FK a la identificación de esa misma persona. |
-| `BillingAddress` | `nvarchar(500)` | Obligatoria y local a la empresa. |
-| `Phone` | `nvarchar(50)` | Obligatorio y local a la empresa. |
-| `Email` | `nvarchar(254)` | Obligatorio y local a la empresa. |
-| `CreditLimit`, `PaymentTermDays` | valores comerciales | Opcionales; pertenecen al tenant. |
-| `Status` | `char(1)` | Estado lógico local. |
+Cada empresa administra su propia dirección de facturación, teléfono, correo, límite de crédito, plazo de pago y demás condiciones comerciales. La dirección, el teléfono y el correo son obligatorios. Los datos de contacto sugeridos por un servicio externo solo se guardan después de que el usuario los confirme.
 
-Las claves únicas `(CompanyId, PersonId)` y `(ClientId, CompanyId)` impiden duplicar la relación y preparan una futura FK compuesta de documentos comerciales. La dirección, correo y teléfono provenientes de una sugerencia externa solo se guardan cuando el usuario los confirma explícitamente.
+La identificación de facturación debe pertenecer a la misma persona, según la FK compuesta `(DefaultBillingIdentificationId, PersonId)`. Para seleccionarla, su tipo debe estar activo y permitido para facturación. La clave `(ClientId, CompanyId)` permite que los futuros documentos comerciales referencien al cliente dentro de su empresa.
+
+[DDL de Client](../../../tables/20-create-table-client.sql) · [Contrato de clientes](../integrations/INTEGRACION_API_REGISTRY_CLIENTS.md) · [Contrato de facturación](../integrations/CONTRATO_FACTURA_FUTURA_CLIENTE.md)

@@ -6,9 +6,9 @@ GO
 
 CREATE FUNCTION dbo.fn_NormalizeIdentification
 (
-    @Identification NVARCHAR(64)
+    @Identification NVARCHAR(20)
 )
-RETURNS NVARCHAR(64)
+RETURNS NVARCHAR(20)
 WITH SCHEMABINDING
 AS
 BEGIN
@@ -25,7 +25,7 @@ CREATE TABLE dbo.PersonIdentification
         CONSTRAINT PK_PersonIdentification PRIMARY KEY,
     PersonId UNIQUEIDENTIFIER NOT NULL,
     IdentificationTypeId CHAR(2) NOT NULL,
-    Identification NVARCHAR(64) NOT NULL,
+    Identification NVARCHAR(20) NOT NULL,
     NormalizedIdentification AS dbo.fn_NormalizeIdentification(Identification) PERSISTED NOT NULL,
     IsPrimary BIT NOT NULL CONSTRAINT DF_PersonIdentification_IsPrimary DEFAULT (0),
     CreatedAt DATETIME2(3) NOT NULL
