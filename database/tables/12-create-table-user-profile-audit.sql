@@ -12,9 +12,9 @@ CREATE TABLE public.user_profile_audit (
     CONSTRAINT fk_user_profile_audit_user_profile
         FOREIGN KEY (user_id, profile_id)
         REFERENCES public.user_profile (user_id, profile_id),
-    CONSTRAINT fk_user_profile_audit_app_user_company
+    CONSTRAINT fk_user_profile_audit_user_company
         FOREIGN KEY (user_id, company_id)
-        REFERENCES public.app_user (user_id, company_id),
+        REFERENCES public.user_company (user_id, company_id),
     CONSTRAINT fk_user_profile_audit_profile_company
         FOREIGN KEY (profile_id, company_id)
         REFERENCES public.profile (profile_id, company_id),

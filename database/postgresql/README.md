@@ -19,7 +19,9 @@ El backend calcula el hash antes de llamar a la función. Los parámetros `$5` y
 
 La función devuelve `company_id`, `company_branch_id`, `company_emission_point_id`, `person_id`, `user_id` y `profile_id`. El perfil inicial `ADMIN` recibe únicamente los permisos activos de la lista de 18 códigos. La asignación al usuario se registra en `user_profile_audit`. Si falta un código, se repite el correo o falla una escritura, PostgreSQL revierte el registro completo.
 
-Para los siguientes usuarios llama a [`public.create_user`](04-registration.sql) con los tres identificadores de sesión, el perfil que recibirá el usuario, correo, hash y documento. Requiere `user.create` y `profile.assign`. Registro, usuarios y clientes comparten [`nicole_private.resolve_or_create_person`](03-person.sql). Un documento existente reutiliza la persona y conserva los datos globales.
+La cuenta se vincula a la empresa en `user_company`. Para reutilizar una cuenta autenticada, consultar los perfiles disponibles o vincular empresas, sigue la [guía de acceso y jerarquía](corporate.md).
+
+Para crear una cuenta nueva llama a [`public.create_user`](04-registration.sql) con los tres identificadores de sesión, el perfil que recibirá el usuario, correo, hash y documento. Requiere `user.create` y `profile.assign`. Registro, usuarios y clientes comparten [`nicole_private.resolve_or_create_person`](03-person.sql). Un documento existente reutiliza la persona y conserva los datos globales.
 
 ## 2. Resolver la identidad antes de registrar al cliente
 
@@ -91,7 +93,7 @@ Si el tipo de documento deja de admitir facturación, se puede editar el contact
 
 ## Acceso y errores
 
-El propietario instala las funciones. Se retira `EXECUTE` a `PUBLIC` y se reserva `nicole_private` para la implementación. Para integrar un backend, concede a su rol de confianza únicamente la ejecución de las funciones necesarias en `public`. Restringe `register_company` al servicio de registro inicial. Evita dar acceso directo a tablas o exponer las credenciales del propietario a la aplicación.
+El propietario instala las funciones. Se retira `EXECUTE` a `PUBLIC` y se reserva `nicole_private` para la implementación. Concede al backend de confianza solo la ejecución de las funciones que necesite. Restringe `register_company` y `register_company_for_user` al servicio de registro y `list_session_profiles` al servicio de autenticación. Evita dar acceso directo a tablas o exponer las credenciales del propietario a la aplicación.
 
 | SQLSTATE | Significado |
 | --- | --- |
@@ -100,16 +102,23 @@ El propietario instala las funciones. Se retira `EXECUTE` a `PUBLIC` y se reserv
 | `N3001` | El permiso no está vigente para el usuario, empresa y perfil indicados. |
 | `N4001` | Cliente duplicado o documento de otra persona. |
 | `N4002` | Posible coincidencia de identidad o falta de confirmación. |
-| `N4003` | Referencia incompatible, documento no facturable, perfil inválido o catálogo inicial incompleto. |
+| `N4003` | Referencia incompatible, documento no facturable, perfil inválido, ciclo de empresas o catálogo inicial incompleto. |
 
 Se conservan los errores nativos de PostgreSQL, por ejemplo `23505` por correo o identificación de empresa duplicados y `23514` por crédito negativo. Si varias llamadas forman una sola operación, agrúpalas en una transacción.
 
 ## Pruebas
 
-Prepara una base desechable con las tablas, las semillas y las cinco partes de la instalación. Con el propietario ejecuta desde la raíz del repositorio el siguiente comando, adaptando la conexión a tu base de pruebas.
+Prepara una base desechable con las tablas, las semillas y los siete archivos de funciones. Con el propietario ejecuta desde la raíz del repositorio los siguientes comandos, adaptando la conexión a tu base de pruebas.
 
 ```powershell
 psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/person-client.sql
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/corporate.sql
 ```
 
-El script comprueba permisos, validaciones, aislamiento por empresa, documentos secundarios, reversión de errores y reactivación. Termina con `ROLLBACK`. Las secuencias pueden avanzar aunque se reviertan las filas.
+Ambas pruebas terminan con `ROLLBACK`. Las secuencias pueden avanzar aunque se reviertan las filas. Comprueban personas, clientes, registro individual, sesiones con varias empresas, autorizaciones, bloqueos, revocaciones, jerarquías y auditoría.
+
+Para verificar la migración usa **otra base desechable con el esquema anterior de 15 tablas**, sus semillas y funciones. [migrate-corporate.sql](../tests/migrate-corporate.sql) crea datos ficticios, ejecuta la migración y comprueba las asignaciones e historial previos. Esta prueba confirma cambios en su base de destino.
+
+```powershell
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas_legacy -f database/tests/migrate-corporate.sql
+```

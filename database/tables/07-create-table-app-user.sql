@@ -1,7 +1,6 @@
 CREATE TABLE public.app_user (
     user_id uuid NOT NULL DEFAULT uuidv7(),
     person_id uuid NOT NULL,
-    company_id uuid NOT NULL,
     username varchar(80),
     password_hash varchar(500) NOT NULL,
     email varchar(150) NOT NULL,
@@ -18,14 +17,9 @@ CREATE TABLE public.app_user (
         PRIMARY KEY (user_id),
     CONSTRAINT uq_app_user_email
         UNIQUE (email),
-    CONSTRAINT uq_app_user_user_id_company_id
-        UNIQUE (user_id, company_id),
     CONSTRAINT fk_app_user_person
         FOREIGN KEY (person_id)
         REFERENCES public.person (person_id),
-    CONSTRAINT fk_app_user_company
-        FOREIGN KEY (company_id)
-        REFERENCES public.company (company_id),
     CONSTRAINT fk_app_user_status
         FOREIGN KEY (status)
         REFERENCES public.entity_status (status_code),

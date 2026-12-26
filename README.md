@@ -1,10 +1,14 @@
 # Nicole DB
 
-La instalación en **PostgreSQL 18 o posterior** crea las [15 tablas de Nicole](TABLAS_PROYECTO.md) en el esquema `public`. Incluye sus claves, restricciones, valores por defecto y el índice único que permite como máximo una identificación principal por persona. Después de crear las tablas, carga los [10 registros de catálogos](database/seeds/00-seed-base-catalogs.sql) y luego los [18 permisos del ERP](database/seeds/01-seed-base-permissions.sql). La carga de permisos es global y las asignaciones a perfiles se gestionan por empresa.
+La instalación en **PostgreSQL 18 o posterior** crea las [17 tablas de Nicole](TABLAS_PROYECTO.md) en `public`. Después de crear las tablas, carga los [10 registros de catálogos](database/seeds/00-seed-base-catalogs.sql) y los [22 permisos del ERP](database/seeds/01-seed-base-permissions.sql). El catálogo es global y las asignaciones a perfiles se gestionan por empresa.
 
 ## Instalación
 
-La [guía de conexión e instalación](database/README-bootstrap.md) explica cómo iniciar la instancia local de Windows y cómo ejecutar los [scripts de tablas](database/tables/) en orden numérico para preparar otra base vacía.
+La [guía de instalación](database/README-bootstrap.md) incluye el procedimiento para una base vacía y la [migración desde las 15 tablas](database/README-bootstrap.md#actualizar-una-base-de-15-tablas).
+
+## Empresas y cuentas
+
+Una cuenta puede trabajar en varias empresas con perfiles independientes. La [guía de acceso y jerarquía](database/postgresql/corporate.md) explica cómo conservar el registro individual, dar acceso a una cuenta existente y formar grupos empresariales. Una filial mantiene sus propias sucursales, usuarios autorizados y datos comerciales.
 
 ## Personas y clientes
 

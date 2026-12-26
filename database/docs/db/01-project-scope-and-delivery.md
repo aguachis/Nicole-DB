@@ -42,7 +42,7 @@ Para instalaciones iniciales, el manifiesto vigente y sus indicaciones están en
 
 ## Fuentes de verdad
 
-- `database/tables/`, `database/tables/indexes/`, `database/types/`, `database/seeds/`, `database/procedures/` y los demás manifiestos de `database/`: scripts de definición y creación.
+- `database/tables/`, `database/tables/indexes/`, `database/seeds/`, `database/procedures/` y los demás manifiestos de `database/`: scripts de definición y creación.
 - `database/docs/db/BACKEND_DATABASE_CONTEXT.md`: índice técnico del modelo vigente para integraciones.
 - `database/docs/db/02-conventions.md`: convenciones de diseño.
 - `database/docs/db/03-new-database-working-document.md`: decisiones y bitácora técnica.

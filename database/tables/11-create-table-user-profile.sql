@@ -13,9 +13,9 @@ CREATE TABLE public.user_profile (
         PRIMARY KEY (user_profile_id),
     CONSTRAINT uq_user_profile_user_profile
         UNIQUE (user_id, profile_id),
-    CONSTRAINT fk_user_profile_app_user_company
+    CONSTRAINT fk_user_profile_user_company
         FOREIGN KEY (user_id, company_id)
-        REFERENCES public.app_user (user_id, company_id),
+        REFERENCES public.user_company (user_id, company_id),
     CONSTRAINT fk_user_profile_profile_company
         FOREIGN KEY (profile_id, company_id)
         REFERENCES public.profile (profile_id, company_id),

@@ -45,3 +45,6 @@ CREATE TABLE public.company (
     CONSTRAINT ck_company_parent_company
         CHECK (parent_company_id IS NULL OR parent_company_id <> company_id)
 );
+
+CREATE INDEX ix_company_parent ON public.company (parent_company_id)
+    WHERE parent_company_id IS NOT NULL;

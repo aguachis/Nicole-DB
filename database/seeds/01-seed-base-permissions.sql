@@ -1,11 +1,13 @@
 -- PostgreSQL. Ejecutar después de 00-seed-base-catalogs.sql.
 -- El catálogo es global. Las asignaciones a perfiles se gestionan por empresa.
-BEGIN;
-
 WITH base_permissions (code, name, description) AS (
     VALUES
         ('company.read',      'Consultar empresas',    'Consultar los datos de la empresa'),
         ('company.update',    'Actualizar empresa',    'Modificar los datos de la empresa'),
+        ('company.hierarchy.read',   'Consultar jerarquía', 'Consultar relaciones corporativas autorizadas'),
+        ('company.hierarchy.manage', 'Gestionar jerarquía', 'Vincular, cambiar o desvincular la empresa matriz'),
+        ('company.access.assign',    'Vincular usuario', 'Dar acceso a una cuenta verificada en la empresa'),
+        ('company.access.revoke',    'Revocar acceso', 'Retirar el acceso de una cuenta a la empresa'),
 
         ('user.read',         'Consultar usuarios',    'Consultar los usuarios de la empresa'),
         ('user.create',       'Crear usuarios',        'Registrar usuarios en la empresa'),
@@ -32,5 +34,3 @@ SELECT code, name, description, split_part(code, '.', 1), 'base.seed'
 FROM base_permissions
 -- Conservar también los permisos inactivos y las personalizaciones existentes.
 ON CONFLICT (code) DO NOTHING;
-
-COMMIT;

@@ -267,6 +267,8 @@ EXEC dbo.P_Permission_List
 
 ### Reemplazar Permisos del Perfil
 
+Este ejemplo del modelo anterior de SQL Server requiere que la base ya tenga definido el tipo `dbo.PermissionCodeListType`. El repositorio ya no incluye su script de creación.
+
 ```sql
 DECLARE @PermissionCodes dbo.PermissionCodeListType;
 

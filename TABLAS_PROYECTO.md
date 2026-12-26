@@ -1,6 +1,6 @@
 # Inventario de tablas de Nicole DB
 
-Las **15 tablas** del esquema `public` de PostgreSQL se agrupan por función. Para crearlas, sigue el [orden de ejecución](database/README-bootstrap.md#orden-de-creación) de los scripts.
+Las **17 tablas** del esquema `public` de PostgreSQL se agrupan por función. Para crearlas, sigue el [orden de instalación](database/README-bootstrap.md#orden-de-creación).
 
 ## Catálogos y personas
 
@@ -16,7 +16,8 @@ Las **15 tablas** del esquema `public` de PostgreSQL se agrupan por función. Pa
 
 | Tabla | Función | Script de creación |
 | --- | --- | --- |
-| `company` | Empresas del sistema, sus datos generales, representante y posible empresa matriz. | [04-create-table-company.sql](database/tables/04-create-table-company.sql) |
+| `company` | Empresas, representante y matriz opcional. La jerarquía impide ciclos. | [04-create-table-company.sql](database/tables/04-create-table-company.sql) |
+| `company_hierarchy_audit` | Cambios de matriz con empresa, matriz anterior y nueva, actor y fecha. | [14-create-table-company-hierarchy-audit.sql](database/tables/14-create-table-company-hierarchy-audit.sql) |
 | `company_branch` | Sucursales o establecimientos de una empresa. | [05-create-table-company-branch.sql](database/tables/05-create-table-company-branch.sql) |
 | `company_emission_point` | Puntos de emisión asociados a una sucursal. | [06-create-table-company-emission-point.sql](database/tables/06-create-table-company-emission-point.sql) |
 
@@ -24,7 +25,8 @@ Las **15 tablas** del esquema `public` de PostgreSQL se agrupan por función. Pa
 
 | Tabla | Función | Script de creación |
 | --- | --- | --- |
-| `app_user` | Usuarios de la aplicación, vinculados a una persona y una empresa. | [07-create-table-app-user.sql](database/tables/07-create-table-app-user.sql) |
+| `app_user` | Cuenta de acceso global vinculada a una persona. | [07-create-table-app-user.sql](database/tables/07-create-table-app-user.sql) |
+| `user_company` | Vinculación única de la cuenta con cada empresa, con estado y bloqueo local. | [07-create-table-user-company.sql](database/tables/07-create-table-user-company.sql) |
 | `profile` | Perfiles de acceso definidos para una empresa. | [08-create-table-profile.sql](database/tables/08-create-table-profile.sql) |
 | `permission` | Catálogo de permisos que puede utilizar la aplicación. | [09-create-table-permission.sql](database/tables/09-create-table-permission.sql) |
 | `profile_permission` | Relación entre perfiles y permisos. | [10-create-table-profile-permission.sql](database/tables/10-create-table-profile-permission.sql) |
@@ -41,7 +43,7 @@ Las **15 tablas** del esquema `public` de PostgreSQL se agrupan por función. Pa
 
 - Una persona tiene un tipo y puede tener identificaciones. Una empresa puede asociarse a una persona como representante.
 - Una empresa puede tener sucursales; cada sucursal puede tener puntos de emisión. Una empresa también puede tener una empresa matriz.
-- Un usuario pertenece a una empresa y puede tener varios perfiles de esa empresa. Cada perfil puede tener varios permisos.
+- Una cuenta puede tener varios perfiles en cada empresa autorizada. Las claves compuestas de `user_profile` y `user_profile_audit` exigen una vinculación y un perfil de la misma empresa. Una relación corporativa por sí sola no concede acceso.
 - Una persona del registro global puede ser cliente de una o varias empresas; los datos comerciales de `client` corresponden a cada empresa.
 
 Cada enlace abre la definición de columnas, tipos, claves y restricciones de la tabla. Consulta la [guía de instalación y conexión](database/README-bootstrap.md) para ejecutar los scripts.

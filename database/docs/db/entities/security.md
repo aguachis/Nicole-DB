@@ -11,6 +11,6 @@
 
 - `UserProfile` conserva una sola fila por usuario y perfil. Asignar un perfil crea la fila (`ASSIGN`) o reactiva la existente (`REACTIVATE`). Revocar una asignación la deja inactiva (`REVOKE`). Repetir una operación sin cambios devuelve `NOOP` y no genera un evento.
 - Se rechaza revocar el último perfil activo de un usuario activo. También se rechaza desactivar un perfil si el cambio dejaría a un usuario activo sin otro perfil activo.
-- `UserProfileAudit` guarda la empresa, usuario, perfil, actor y fecha UTC de cada cambio efectivo. La asignación y el evento se escriben en la misma transacción. El trigger rechaza `UPDATE` y `DELETE`, las claves foráneas carecen de borrado en cascada y el rol de aplicación tiene denegada la escritura directa. [DDL de auditoría](../../../tables/12-create-table-user-profile-audit.sql) · [Permisos del rol](../../../security/20260905_001_centralizar_registro_global_clientes_grants.sql)
+- `UserProfileAudit` guarda la empresa, usuario, perfil, actor y fecha UTC de cada cambio efectivo. La asignación y el evento se escriben en la misma transacción. El trigger rechaza `UPDATE` y `DELETE` y las claves foráneas carecen de borrado en cascada. [DDL de auditoría](../../../tables/12-create-table-user-profile-audit.sql)
 
 Los procedimientos y sus resultados se documentan en los contratos de [mantenimiento de usuarios y asignaciones](../integrations/INTEGRACION_API_USER_SECURITY_MAINTENANCE.md) y [administración de perfiles](../integrations/INTEGRACION_API_PROFILES.md).
