@@ -1,21 +1,35 @@
-/* Required catalog rows for the initial empty database. */
-SET NOCOUNT ON;
-GO
+-- Catálogos iniciales de PostgreSQL. Conservar los registros que ya tengan la misma clave.
+BEGIN;
 
-INSERT dbo.EntityStatus(StatusCode,StatusName,StatusDescription,IsActive,SortOrder)
-VALUES ('A',N'Activo',N'Registro habilitado',1,1),('I',N'Inactivo',N'Registro deshabilitado',0,2);
+INSERT INTO public.entity_status (
+    status_code, status_name, status_description, is_active, sort_order
+) VALUES
+    ('A', 'Activo',   'Registro habilitado',    true,  1),
+    ('I', 'Inactivo', 'Registro deshabilitado', false, 2)
+ON CONFLICT (status_code) DO NOTHING;
 
-INSERT dbo.IdentificationType
-(IdentificationTypeId,Code,Name,Description,MinLength,MaxLength,IsNumericOnly,AllowsNaturalPerson,AllowsLegalEntity,IsBillingAllowed,Status)
-VALUES
-('04','RUC',N'RUC',N'Registro Unico de Contribuyentes',13,13,1,1,1,1,'A'),
-('05','CEDULA',N'CEDULA',N'Cedula ecuatoriana',10,10,1,1,0,1,'A'),
-('06','PASAPORTE',N'PASAPORTE',N'Pasaporte',3,20,0,1,0,1,'A'),
-('07','CONSUMIDOR_FINAL',N'CONSUMIDOR FINAL',N'Identificacion de consumidor final',13,13,1,1,0,1,'A'),
-('08','IDENTIFICACION_EXTERIOR',N'IDENTIFICACION DEL EXTERIOR',N'Identificacion extranjera',3,20,0,1,1,1,'A');
+INSERT INTO public.identification_type (
+    identification_type_id, code, name, description, min_length, max_length,
+    is_numeric_only, allows_natural_person, allows_legal_entity, is_billing_allowed, status
+) VALUES
+    ('04', 'RUC', 'RUC', 'Registro Único de Contribuyentes',
+     13, 13, true, true, true, true, 'A'),
+    ('05', 'CEDULA', 'CÉDULA', 'Cédula ecuatoriana',
+     10, 10, true, true, false, true, 'A'),
+    ('06', 'PASAPORTE', 'PASAPORTE', 'Pasaporte',
+     3, 20, false, true, false, true, 'A'),
+    ('07', 'CONSUMIDOR_FINAL', 'CONSUMIDOR FINAL', 'Identificación de consumidor final',
+     13, 13, true, true, false, true, 'A'),
+    ('08', 'IDENTIFICACION_EXTERIOR', 'IDENTIFICACIÓN DEL EXTERIOR', 'Identificación extranjera',
+     3, 20, false, true, true, true, 'A')
+ON CONFLICT (identification_type_id) DO NOTHING;
 
-INSERT dbo.PersonType(PersonTypeId,Name,Description,Status)
-VALUES ('N',N'Persona natural',N'Persona individual con identidad civil','A'),
-       ('J',N'Persona juridica',N'Entidad legal','A'),
-       ('P',N'Persona pública',N'Entidad pública','A');
-GO
+INSERT INTO public.person_type (
+    person_type_id, name, description, status
+) VALUES
+    ('N', 'Persona natural', 'Persona individual con identidad civil', 'A'),
+    ('J', 'Persona jurídica', 'Entidad legal', 'A'),
+    ('P', 'Persona pública', 'Entidad pública', 'A')
+ON CONFLICT (person_type_id) DO NOTHING;
+
+COMMIT;

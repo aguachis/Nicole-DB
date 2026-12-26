@@ -367,22 +367,9 @@ Permiso requerido: user.create
 
 La accion se permite solo si el perfil asignado directamente al usuario esta activo y tiene el permiso `user.create`.
 
-## Permisos iniciales sugeridos
+## Permisos iniciales
 
-| Codigo | Nombre | Modulo |
-| --- | --- | --- |
-| company.read | Consultar empresas | company |
-| company.update | Actualizar empresa | company |
-| user.read | Consultar usuarios | user |
-| user.create | Crear usuarios | user |
-| user.update | Actualizar usuarios | user |
-| user.disable | Desactivar usuarios | user |
-| profile.read | Consultar perfiles | profile |
-| profile.create | Crear perfiles | profile |
-| profile.update | Actualizar perfiles | profile |
-| profile.assign | Asignar perfiles | profile |
-| permission.read | Consultar permisos | permission |
-| permission.assign | Asignar permisos | permission |
+La [semilla de permisos](../../seeds/01-seed-base-permissions.sql) define los 18 códigos de los cinco módulos. Consulta el [resumen por módulo](../../README-bootstrap.md#permisos-iniciales) para preparar una base PostgreSQL.
 
 ## Perfiles iniciales sugeridos
 
@@ -563,92 +550,9 @@ VALUES
 COMMIT TRANSACTION;
 ```
 
-## Datos mock de permisos
+## Permisos de los perfiles de ejemplo
 
-```sql
-DECLARE @CreatedBy NVARCHAR(80) = N'mock.seed';
-DECLARE @AdminProfileId UNIQUEIDENTIFIER = '66666666-6666-6666-6666-666666666666';
-DECLARE @ReadOnlyProfileId UNIQUEIDENTIFIER = '66666666-6666-6666-6666-666666666668';
-
-DECLARE @CompanyRead UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777700';
-DECLARE @CompanyUpdate UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777701';
-DECLARE @UserRead UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777702';
-DECLARE @UserCreate UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777703';
-DECLARE @UserUpdate UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777704';
-DECLARE @UserDisable UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777705';
-DECLARE @ProfileRead UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777706';
-DECLARE @ProfileCreate UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777707';
-DECLARE @ProfileUpdate UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777708';
-DECLARE @ProfileAssign UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777709';
-DECLARE @PermissionRead UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777710';
-DECLARE @PermissionAssign UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777711';
-
-INSERT INTO dbo.Permission
-(
-    PermissionId,
-    Code,
-    Name,
-    Description,
-    ModuleCode,
-    Status,
-    CreatedBy
-)
-VALUES
-    (@CompanyRead, N'company.read', N'Consultar empresas', N'Permite consultar datos de empresa', N'company', 'A', @CreatedBy),
-    (@CompanyUpdate, N'company.update', N'Actualizar empresa', N'Permite actualizar datos de empresa', N'company', 'A', @CreatedBy),
-    (@UserRead, N'user.read', N'Consultar usuarios', N'Permite consultar usuarios de la empresa', N'user', 'A', @CreatedBy),
-    (@UserCreate, N'user.create', N'Crear usuarios', N'Permite crear usuarios en la empresa', N'user', 'A', @CreatedBy),
-    (@UserUpdate, N'user.update', N'Actualizar usuarios', N'Permite actualizar usuarios', N'user', 'A', @CreatedBy),
-    (@UserDisable, N'user.disable', N'Desactivar usuarios', N'Permite desactivar usuarios', N'user', 'A', @CreatedBy),
-    (@ProfileRead, N'profile.read', N'Consultar perfiles', N'Permite consultar perfiles', N'profile', 'A', @CreatedBy),
-    (@ProfileCreate, N'profile.create', N'Crear perfiles', N'Permite crear perfiles', N'profile', 'A', @CreatedBy),
-    (@ProfileUpdate, N'profile.update', N'Actualizar perfiles', N'Permite actualizar perfiles', N'profile', 'A', @CreatedBy),
-    (@ProfileAssign, N'profile.assign', N'Asignar perfiles', N'Permite asignar perfiles a usuarios', N'profile', 'A', @CreatedBy),
-    (@PermissionRead, N'permission.read', N'Consultar permisos', N'Permite consultar permisos', N'permission', 'A', @CreatedBy),
-    (@PermissionAssign, N'permission.assign', N'Asignar permisos', N'Permite asignar permisos a perfiles', N'permission', 'A', @CreatedBy);
-
-INSERT INTO dbo.ProfilePermission
-(
-    ProfileId,
-    PermissionId,
-    Status,
-    CreatedBy
-)
-SELECT @AdminProfileId, PermissionId, 'A', @CreatedBy
-FROM dbo.Permission
-WHERE Code IN
-(
-    N'company.read',
-    N'company.update',
-    N'user.read',
-    N'user.create',
-    N'user.update',
-    N'user.disable',
-    N'profile.read',
-    N'profile.create',
-    N'profile.update',
-    N'profile.assign',
-    N'permission.read',
-    N'permission.assign'
-);
-
-INSERT INTO dbo.ProfilePermission
-(
-    ProfileId,
-    PermissionId,
-    Status,
-    CreatedBy
-)
-SELECT @ReadOnlyProfileId, PermissionId, 'A', @CreatedBy
-FROM dbo.Permission
-WHERE Code IN
-(
-    N'company.read',
-    N'user.read',
-    N'profile.read',
-    N'permission.read'
-);
-```
+La matriz de perfiles es ilustrativa. Al preparar datos de prueba, busca los permisos activos por código y usa sus identificadores reales en las asignaciones. La semilla global no crea perfiles ni asignaciones.
 
 ## Consulta para obtener permisos efectivos
 
@@ -715,8 +619,9 @@ Permisos:
 - Ver lista: `user.read`.
 - Crear: `user.create`.
 - Editar: `user.update`.
-- Desactivar: `user.disable`.
+- Desactivar: `user.deactivate`.
 - Asignar perfil: `profile.assign`.
+- Revocar perfil: `profile.revoke`.
 
 ### Perfiles
 

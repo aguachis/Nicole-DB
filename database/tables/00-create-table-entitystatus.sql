@@ -1,64 +1,18 @@
-/*
-Script: 00-create-table-entitystatus.sql
-Entidad: dbo.EntityStatus
-Fuente: Script actual de BD Nicole recibido el 2026-06-19
-Objetivo:
-    Crear la tabla EntityStatus segun la estructura actualmente existente en BD.
+CREATE TABLE public.entity_status (
+    status_code char(1) NOT NULL,
+    status_name varchar(100) NOT NULL,
+    status_description varchar(255),
+    is_active boolean NOT NULL DEFAULT true,
+    sort_order smallint NOT NULL DEFAULT 0,
+    created_at timestamptz(0) NOT NULL DEFAULT statement_timestamp(),
+    updated_at timestamptz(0),
 
-Concepto:
-    EntityStatus es el catalogo canonico para columnas Status CHAR(1).
-*/
-
-SET ANSI_NULLS ON;
-GO
-
-SET QUOTED_IDENTIFIER ON;
-GO
-
-IF OBJECT_ID(N'dbo.EntityStatus', N'U') IS NOT NULL
-BEGIN
-    PRINT 'La tabla dbo.EntityStatus ya existe.';
-    RETURN;
-END
-GO
-
-CREATE TABLE dbo.EntityStatus
-(
-    StatusCode CHAR(1) NOT NULL,
-    StatusName NVARCHAR(100) NOT NULL,
-    StatusDescription NVARCHAR(255) NULL,
-    IsActive BIT NOT NULL,
-    SortOrder TINYINT NOT NULL,
-    CreatedAt DATETIME2(0) NOT NULL,
-    UpdatedAt DATETIME2(0) NULL,
-
-    CONSTRAINT PK_EntityStatus
-        PRIMARY KEY CLUSTERED (StatusCode),
-
-    CONSTRAINT UQ_EntityStatus_StatusName
-        UNIQUE NONCLUSTERED (StatusName)
+    CONSTRAINT pk_entity_status
+        PRIMARY KEY (status_code),
+    CONSTRAINT uq_entity_status_status_name
+        UNIQUE (status_name),
+    CONSTRAINT ck_entity_status_status_code
+        CHECK (status_code = 'I' OR status_code = 'A'),
+    CONSTRAINT ck_entity_status_sort_order
+        CHECK (sort_order BETWEEN 0 AND 255)
 );
-GO
-
-ALTER TABLE dbo.EntityStatus
-ADD CONSTRAINT DF_EntityStatus_IsActive
-    DEFAULT ((1)) FOR IsActive;
-GO
-
-ALTER TABLE dbo.EntityStatus
-ADD CONSTRAINT DF_EntityStatus_SortOrder
-    DEFAULT ((0)) FOR SortOrder;
-GO
-
-ALTER TABLE dbo.EntityStatus
-ADD CONSTRAINT DF_EntityStatus_CreatedAt
-    DEFAULT (SYSDATETIME()) FOR CreatedAt;
-GO
-
-ALTER TABLE dbo.EntityStatus WITH CHECK
-ADD CONSTRAINT CK_EntityStatus_StatusCode
-    CHECK (StatusCode = 'I' OR StatusCode = 'A');
-GO
-
-ALTER TABLE dbo.EntityStatus CHECK CONSTRAINT CK_EntityStatus_StatusCode;
-GO

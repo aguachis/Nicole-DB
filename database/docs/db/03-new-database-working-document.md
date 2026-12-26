@@ -104,8 +104,8 @@ Cuando se registra una empresa con su primer usuario:
 3. Se crea la sucursal inicial.
 4. Se crea el punto de emision inicial.
 5. Se crea o identifica el perfil `ADMIN` para esa empresa.
-6. Se crean permisos base si no existen.
-7. Se asignan permisos base al perfil `ADMIN`.
+6. Se comprueba que los códigos base de la [semilla de permisos](../../seeds/01-seed-base-permissions.sql) ya existen.
+7. Se asignan al perfil `ADMIN` los permisos iniciales activos.
 8. Se crea `AppUser` con `CompanyId`, y en la misma transaccion se crea su asignacion inicial en `UserProfile` y el evento `ASSIGN` en `UserProfileAudit`.
 
 ### Scripts relacionados
@@ -119,7 +119,6 @@ Cuando se registra una empresa con su primer usuario:
 
 ### Pendientes
 
-- Definir catalogo inicial de permisos por modulo.
 - Definir perfiles base sugeridos por empresa.
 - Revisar si existiran perfiles plantilla globales para crear perfiles por empresa.
 - Definir consultas/SPs para obtener permisos efectivos del usuario a partir de su perfil.
@@ -155,17 +154,18 @@ Permisos:
 - `user.read`: consultar usuarios.
 - `user.create`: crear usuarios.
 - `user.update`: actualizar usuarios.
-- `user.disable`: desactivar usuarios.
+- `user.deactivate`: desactivar usuarios.
 - `profile.read`: consultar perfiles.
 - `profile.assign`: asignar perfiles a usuarios.
+- `profile.revoke`: retirar perfiles de usuarios.
 
 ### Matriz de permisos
 
-| Perfil | user.read | user.create | user.update | user.disable | profile.read | profile.assign |
-| --- | --- | --- | --- | --- | --- | --- |
-| ADMIN | Si | Si | Si | Si | Si | Si |
-| CAJERO | No | No | No | No | No | No |
-| CONSULTA | Si | No | No | No | Si | No |
+| Perfil | user.read | user.create | user.update | user.deactivate | profile.read | profile.assign | profile.revoke |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ADMIN | Si | Si | Si | Si | Si | Si | Si |
+| CAJERO | No | No | No | No | No | No | No |
+| CONSULTA | Si | No | No | No | Si | No | No |
 
 ### Lectura funcional
 
@@ -252,12 +252,7 @@ DECLARE @AdminProfileId UNIQUEIDENTIFIER = '66666666-6666-6666-6666-666666666666
 DECLARE @CashierProfileId UNIQUEIDENTIFIER = '66666666-6666-6666-6666-666666666667';
 DECLARE @ReadOnlyProfileId UNIQUEIDENTIFIER = '66666666-6666-6666-6666-666666666668';
 
-DECLARE @UserReadPermissionId UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777701';
-DECLARE @UserCreatePermissionId UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777702';
-DECLARE @UserUpdatePermissionId UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777703';
-DECLARE @UserDisablePermissionId UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777704';
-DECLARE @ProfileReadPermissionId UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777705';
-DECLARE @ProfileAssignPermissionId UNIQUEIDENTIFIER = '77777777-7777-7777-7777-777777777706';
+-- Ejemplo de perfiles en SQL Server con los permisos ya cargados.
 
 INSERT INTO dbo.Profile (ProfileId, CompanyId, Name, Description, Status, CreatedBy)
 VALUES
@@ -265,25 +260,17 @@ VALUES
     (@CashierProfileId, @CompanyId, N'CAJERO', N'Operador de caja', 'A', N'mock.seed'),
     (@ReadOnlyProfileId, @CompanyId, N'CONSULTA', N'Usuario de solo consulta', 'A', N'mock.seed');
 
-INSERT INTO dbo.Permission (PermissionId, Code, Name, Description, ModuleCode, Status, CreatedBy)
-VALUES
-    (@UserReadPermissionId, N'user.read', N'Consultar usuarios', N'Permite consultar usuarios de la empresa', N'user', 'A', N'mock.seed'),
-    (@UserCreatePermissionId, N'user.create', N'Crear usuarios', N'Permite crear usuarios para la empresa', N'user', 'A', N'mock.seed'),
-    (@UserUpdatePermissionId, N'user.update', N'Actualizar usuarios', N'Permite actualizar datos de usuarios', N'user', 'A', N'mock.seed'),
-    (@UserDisablePermissionId, N'user.disable', N'Desactivar usuarios', N'Permite desactivar usuarios', N'user', 'A', N'mock.seed'),
-    (@ProfileReadPermissionId, N'profile.read', N'Consultar perfiles', N'Permite consultar perfiles', N'profile', 'A', N'mock.seed'),
-    (@ProfileAssignPermissionId, N'profile.assign', N'Asignar perfiles', N'Permite asignar perfiles a usuarios', N'profile', 'A', N'mock.seed');
+INSERT INTO dbo.ProfilePermission (ProfileId, PermissionId, Status, CreatedBy)
+SELECT @AdminProfileId, PermissionId, 'A', N'mock.seed'
+FROM dbo.Permission
+WHERE Status = 'A'
+  AND Code IN ('user.read', 'user.create', 'user.update', 'user.deactivate',
+               'profile.read', 'profile.assign', 'profile.revoke');
 
 INSERT INTO dbo.ProfilePermission (ProfileId, PermissionId, Status, CreatedBy)
-VALUES
-    (@AdminProfileId, @UserReadPermissionId, 'A', N'mock.seed'),
-    (@AdminProfileId, @UserCreatePermissionId, 'A', N'mock.seed'),
-    (@AdminProfileId, @UserUpdatePermissionId, 'A', N'mock.seed'),
-    (@AdminProfileId, @UserDisablePermissionId, 'A', N'mock.seed'),
-    (@AdminProfileId, @ProfileReadPermissionId, 'A', N'mock.seed'),
-    (@AdminProfileId, @ProfileAssignPermissionId, 'A', N'mock.seed'),
-    (@ReadOnlyProfileId, @UserReadPermissionId, 'A', N'mock.seed'),
-    (@ReadOnlyProfileId, @ProfileReadPermissionId, 'A', N'mock.seed');
+SELECT @ReadOnlyProfileId, PermissionId, 'A', N'mock.seed'
+FROM dbo.Permission
+WHERE Status = 'A' AND Code IN ('user.read', 'profile.read');
 ```
 
 ### Validacion reutilizable de permisos

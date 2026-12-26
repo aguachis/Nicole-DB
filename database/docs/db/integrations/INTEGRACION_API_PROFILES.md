@@ -279,6 +279,8 @@ VALUES
 EXEC dbo.P_ProfilePermission_ReplaceByProfile
     @CompanyId = @CompanyId,
     @ProfileId = @ProfileId,
+    @ActorUserId = @ActorUserId,
+    @ActorProfileId = @ActorProfileId,
     @PermissionCodes = @PermissionCodes,
     @UpdatedBy = @UpdatedBy;
 ```
@@ -356,6 +358,7 @@ Reglas de negocio:
 - `companyId` es obligatorio en todas las operaciones.
 - `name` es obligatorio para crear y actualizar.
 - `name` no puede repetirse dentro de la misma empresa.
+- Para reemplazar permisos, el backend toma `@ActorUserId`, `@ActorProfileId` y `@CompanyId` de la sesión autenticada. `@ProfileId` identifica el perfil destino. El procedimiento exige `permission.assign` en el perfil activo, incluso para vaciar la lista. Si faltan identificadores devuelve `1001`. Si se deniega el acceso devuelve `3001` (HTTP 403).
 - `permissionCodes` puede venir vacio para dejar el perfil sin permisos activos.
 - `permissionCodes` no puede contener codigos vacios.
 - todos los `permissionCodes` deben existir en `dbo.Permission` y estar activos.

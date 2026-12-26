@@ -1,74 +1,36 @@
-/*
-Script: 07-create-table-app-user.sql
-Entidad: dbo.AppUser
-Fuente: Script actual de BD Nicole recibido el 2026-06-19
-Objetivo:
-    Crear la tabla AppUser segun la estructura actualmente existente en BD.
+CREATE TABLE public.app_user (
+    user_id uuid NOT NULL DEFAULT uuidv7(),
+    person_id uuid NOT NULL,
+    company_id uuid NOT NULL,
+    username varchar(80),
+    password_hash varchar(500) NOT NULL,
+    email varchar(150) NOT NULL,
+    is_blocked boolean NOT NULL DEFAULT false,
+    requires_new_password boolean NOT NULL DEFAULT false,
+    must_update boolean NOT NULL DEFAULT false,
+    status char(1) NOT NULL DEFAULT 'A',
+    created_by varchar(80) NOT NULL,
+    created_at timestamptz(0) NOT NULL DEFAULT statement_timestamp(),
+    updated_by varchar(80),
+    updated_at timestamptz(0),
 
-Concepto:
-    AppUser representa la identidad de acceso a la aplicacion.
-
-Dependencias:
-    - dbo.Person(PersonId)
-    - dbo.Company(CompanyId)
-    - dbo.EntityStatus(StatusCode)
-*/
-
-SET ANSI_NULLS ON;
-GO
-
-SET QUOTED_IDENTIFIER ON;
-GO
-
-IF OBJECT_ID(N'dbo.AppUser', N'U') IS NOT NULL
-BEGIN
-    PRINT 'La tabla dbo.AppUser ya existe.';
-    RETURN;
-END
-GO
-
-CREATE TABLE dbo.AppUser
-(
-    UserId UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_AppUser_UserId DEFAULT (NEWSEQUENTIALID()),
-    PersonId UNIQUEIDENTIFIER NOT NULL,
-    CompanyId UNIQUEIDENTIFIER NOT NULL,
-    Username NVARCHAR(80) NULL,
-    PasswordHash NVARCHAR(500) NOT NULL,
-    Email NVARCHAR(150) NOT NULL,
-    IsBlocked BIT NOT NULL CONSTRAINT DF_AppUser_IsBlocked DEFAULT ((0)),
-    RequiresNewPassword BIT NOT NULL CONSTRAINT DF_AppUser_RequiresNewPassword DEFAULT ((0)),
-    MustUpdate BIT NOT NULL CONSTRAINT DF_AppUser_MustUpdate DEFAULT ((0)),
-    Status CHAR(1) NOT NULL CONSTRAINT DF_AppUser_Status DEFAULT ('A'),
-    CreatedBy NVARCHAR(80) NOT NULL,
-    CreatedAt DATETIME2(0) NOT NULL CONSTRAINT DF_AppUser_CreatedAt DEFAULT (SYSDATETIME()),
-    UpdatedBy NVARCHAR(80) NULL,
-    UpdatedAt DATETIME2(0) NULL,
-
-    CONSTRAINT PK_AppUser
-        PRIMARY KEY CLUSTERED (UserId),
-
-    CONSTRAINT UQ_AppUser_Email
-        UNIQUE NONCLUSTERED (Email),
-
-    CONSTRAINT UQ_AppUser_UserId_CompanyId
-        UNIQUE NONCLUSTERED (UserId, CompanyId),
-
-    CONSTRAINT FK_AppUser_Person
-        FOREIGN KEY (PersonId)
-        REFERENCES dbo.Person (PersonId),
-
-    CONSTRAINT FK_AppUser_Company
-        FOREIGN KEY (CompanyId)
-        REFERENCES dbo.Company (CompanyId),
-
-    CONSTRAINT FK_AppUser_Status
-        FOREIGN KEY (Status)
-        REFERENCES dbo.EntityStatus (StatusCode),
-
-    CONSTRAINT CK_AppUser_Email_NotBlank
-        CHECK (LEN(LTRIM(RTRIM(Email))) > 0),
-
-    CONSTRAINT CK_AppUser_PasswordHash_NotBlank
-        CHECK (LEN(LTRIM(RTRIM(PasswordHash))) > 0)
+    CONSTRAINT pk_app_user
+        PRIMARY KEY (user_id),
+    CONSTRAINT uq_app_user_email
+        UNIQUE (email),
+    CONSTRAINT uq_app_user_user_id_company_id
+        UNIQUE (user_id, company_id),
+    CONSTRAINT fk_app_user_person
+        FOREIGN KEY (person_id)
+        REFERENCES public.person (person_id),
+    CONSTRAINT fk_app_user_company
+        FOREIGN KEY (company_id)
+        REFERENCES public.company (company_id),
+    CONSTRAINT fk_app_user_status
+        FOREIGN KEY (status)
+        REFERENCES public.entity_status (status_code),
+    CONSTRAINT ck_app_user_email_not_blank
+        CHECK (btrim(email) <> ''),
+    CONSTRAINT ck_app_user_password_hash_not_blank
+        CHECK (btrim(password_hash) <> '')
 );
-GO

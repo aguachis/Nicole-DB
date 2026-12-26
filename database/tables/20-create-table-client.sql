@@ -1,52 +1,47 @@
-/* Initial schema: tenant-scoped commercial relationship. Run after PersonIdentification. */
-SET ANSI_NULLS ON;
-GO
+CREATE TABLE public.client (
+    client_id uuid NOT NULL DEFAULT uuidv7(),
+    company_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    default_billing_identification_id bigint NOT NULL,
+    billing_address varchar(500) NOT NULL,
+    phone varchar(50) NOT NULL,
+    email varchar(254) NOT NULL,
+    credit_limit decimal(18, 2),
+    payment_term_days smallint,
+    accounts_receivable varchar(20),
+    status char(1) NOT NULL DEFAULT 'A',
+    remarks varchar(500),
+    created_by varchar(80) NOT NULL,
+    created_at timestamptz(0) NOT NULL DEFAULT statement_timestamp(),
+    updated_by varchar(80),
+    updated_at timestamptz(0),
 
-SET QUOTED_IDENTIFIER ON;
-GO
-
-CREATE TABLE dbo.Client
-(
-    ClientId UNIQUEIDENTIFIER NOT NULL
-        CONSTRAINT DF_Client_ClientId DEFAULT (NEWSEQUENTIALID()),
-    CompanyId UNIQUEIDENTIFIER NOT NULL,
-    PersonId UNIQUEIDENTIFIER NOT NULL,
-    DefaultBillingIdentificationId BIGINT NOT NULL,
-    BillingAddress NVARCHAR(500) NOT NULL,
-    Phone NVARCHAR(50) NOT NULL,
-    Email NVARCHAR(254) NOT NULL,
-    CreditLimit DECIMAL(18, 2) NULL,
-    PaymentTermDays SMALLINT NULL,
-    AccountsReceivable NVARCHAR(20) NULL,
-    Status CHAR(1) NOT NULL CONSTRAINT DF_Client_Status DEFAULT ('A'),
-    Remarks NVARCHAR(500) NULL,
-    CreatedBy NVARCHAR(80) NOT NULL,
-    CreatedAt DATETIME2(0) NOT NULL
-        CONSTRAINT DF_Client_CreatedAt DEFAULT (SYSDATETIME()),
-    UpdatedBy NVARCHAR(80) NULL,
-    UpdatedAt DATETIME2(0) NULL,
-
-    CONSTRAINT PK_Client PRIMARY KEY CLUSTERED (ClientId),
-    CONSTRAINT UQ_Client_Company_Person UNIQUE (CompanyId, PersonId),
-    CONSTRAINT UQ_Client_Client_Company UNIQUE (ClientId, CompanyId),
-    CONSTRAINT CK_Client_BillingAddress_NotBlank
-        CHECK (LEN(LTRIM(RTRIM(BillingAddress))) > 0),
-    CONSTRAINT CK_Client_Phone_NotBlank
-        CHECK (LEN(LTRIM(RTRIM(Phone))) > 0),
-    CONSTRAINT CK_Client_Email
-        CHECK (LEN(LTRIM(RTRIM(Email))) > 0 AND Email LIKE N'%_@_%._%'),
-    CONSTRAINT CK_Client_CreditLimit
-        CHECK (CreditLimit IS NULL OR CreditLimit >= 0),
-    CONSTRAINT CK_Client_PaymentTermDays
-        CHECK (PaymentTermDays IS NULL OR PaymentTermDays BETWEEN 0 AND 3650),
-    CONSTRAINT FK_Client_Company
-        FOREIGN KEY (CompanyId) REFERENCES dbo.Company (CompanyId),
-    CONSTRAINT FK_Client_Person
-        FOREIGN KEY (PersonId) REFERENCES dbo.Person (PersonId),
-    CONSTRAINT FK_Client_Status
-        FOREIGN KEY (Status) REFERENCES dbo.EntityStatus (StatusCode),
-    CONSTRAINT FK_Client_BillingIdentity
-        FOREIGN KEY (DefaultBillingIdentificationId, PersonId)
-        REFERENCES dbo.PersonIdentification (PersonIdentificationId, PersonId)
+    CONSTRAINT pk_client
+        PRIMARY KEY (client_id),
+    CONSTRAINT uq_client_company_person
+        UNIQUE (company_id, person_id),
+    CONSTRAINT uq_client_client_company
+        UNIQUE (client_id, company_id),
+    CONSTRAINT ck_client_billing_address_not_blank
+        CHECK (btrim(billing_address) <> ''),
+    CONSTRAINT ck_client_phone_not_blank
+        CHECK (btrim(phone) <> ''),
+    CONSTRAINT ck_client_email
+        CHECK (btrim(email) <> '' AND email LIKE '%_@_%._%'),
+    CONSTRAINT ck_client_credit_limit
+        CHECK (credit_limit IS NULL OR (credit_limit >= 0 AND credit_limit <> 'NaN'::numeric)),
+    CONSTRAINT ck_client_payment_term_days
+        CHECK (payment_term_days IS NULL OR payment_term_days BETWEEN 0 AND 3650),
+    CONSTRAINT fk_client_company
+        FOREIGN KEY (company_id)
+        REFERENCES public.company (company_id),
+    CONSTRAINT fk_client_person
+        FOREIGN KEY (person_id)
+        REFERENCES public.person (person_id),
+    CONSTRAINT fk_client_status
+        FOREIGN KEY (status)
+        REFERENCES public.entity_status (status_code),
+    CONSTRAINT fk_client_billing_identity
+        FOREIGN KEY (default_billing_identification_id, person_id)
+        REFERENCES public.person_identification (person_identification_id, person_id)
 );
-GO

@@ -1,5 +1,7 @@
 # Integración API: personas globales y clientes por empresa
 
+> En PostgreSQL consulta la [guía de personas y clientes](../../../postgresql/README.md) para las firmas, permisos y errores, incluida la reactivación. Los ejemplos `EXEC` y los conjuntos de resultados siguientes corresponden a SQL Server.
+
 ## Autoridad
 
 `UserId` y `CompanyId` proceden exclusivamente de la sesión autenticada; `CompanyId` es la unica empresa asignada al usuario. No se permiten búsquedas por nombre, fragmentos, comodines ni listados globales de personas.

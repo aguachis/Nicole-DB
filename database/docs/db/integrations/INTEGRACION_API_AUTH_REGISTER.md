@@ -1,5 +1,7 @@
 # Integracion API - Registro Inicial
 
+> En PostgreSQL usa [`public.register_company`](../../../postgresql/README.md) con la semilla de 18 permisos. La firma y los resultados de `dbo.P_Auth_Register` que se presentan aquí corresponden a SQL Server.
+
 ## Endpoint
 
 `POST /api/auth/register`
@@ -15,6 +17,8 @@ Este endpoint debe usarse para alta inicial de empresa, no para crear usuarios a
 Script: `database/procedures/auth/P_Auth_Register.sql`
 
 SP: `dbo.P_Auth_Register`
+
+Este procedimiento de referencia para SQL Server presupone que los 17 códigos iniciales existen. Si falta alguno revierte el registro y devuelve `4003`. Solo vincula a `ADMIN` los permisos iniciales activos. La [semilla de PostgreSQL](../../../seeds/01-seed-base-permissions.sql) mantiene el catálogo y se ejecuta antes del registro de empresas.
 
 ## Referencias complementarias
 

@@ -6,6 +6,8 @@ Cada tipo configura la longitud mínima y máxima, si requiere solo números, a 
 
 `Status = 'A'` habilita las nuevas capturas y resoluciones y es el filtro por defecto del catálogo `IDENTIFICATION`. Las identificaciones almacenadas de un tipo inactivo se conservan como histórico. Elegir una identificación para facturación requiere además `IsBillingAllowed = 1`.
 
-`P_Identification_ValidateInput` centraliza la normalización, la resolución del código y la validación de formato y aplicabilidad para registro, alta de usuarios, resolución de identidades y alta de clientes.
+En PostgreSQL, [`public.validate_identification`](../../../postgresql/02-identification.sql) aplica la política del catálogo. Consulta el [flujo de registro](../../../postgresql/README.md) para usarla desde el backend.
+
+En SQL Server, `P_Identification_ValidateInput` centraliza la normalización, la resolución del código y la validación de formato y aplicabilidad para registro, alta de usuarios, resolución de identidades y alta de clientes.
 
 [DDL de IdentificationType](../../../tables/01-create-table-identification-type.sql) · [Validación de identificaciones](../../../procedures/identity/P_Identification_ValidateInput.sql) · [Catálogo de tipos de persona](person-type.md)

@@ -1,56 +1,36 @@
-/* Initial schema: global person identifications. Run after AppUser and before Client. */
-SET ANSI_NULLS ON;
-GO
-SET QUOTED_IDENTIFIER ON;
-GO
+CREATE TABLE public.person_identification (
+    person_identification_id bigint GENERATED ALWAYS AS IDENTITY CONSTRAINT pk_person_identification PRIMARY KEY,
+    person_id uuid NOT NULL,
+    identification_type_id char(2) NOT NULL,
+    identification varchar(20) NOT NULL,
+    normalized_identification varchar(20) GENERATED ALWAYS AS (
+        upper(translate(identification, ' -.', ''))
+    ) STORED NOT NULL,
+    is_primary boolean NOT NULL DEFAULT false,
+    created_at timestamptz(3) NOT NULL DEFAULT statement_timestamp(),
+    created_by_user_id uuid,
+    updated_at timestamptz(3),
+    updated_by_user_id uuid,
 
-CREATE FUNCTION dbo.fn_NormalizeIdentification
-(
-    @Identification NVARCHAR(20)
-)
-RETURNS NVARCHAR(20)
-WITH SCHEMABINDING
-AS
-BEGIN
-    RETURN ISNULL(
-        UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(@Identification)), N' ', N''), N'-', N''), N'.', N'')),
-        N''
-    );
-END;
-GO
-
-CREATE TABLE dbo.PersonIdentification
-(
-    PersonIdentificationId BIGINT IDENTITY(1,1) NOT NULL
-        CONSTRAINT PK_PersonIdentification PRIMARY KEY,
-    PersonId UNIQUEIDENTIFIER NOT NULL,
-    IdentificationTypeId CHAR(2) NOT NULL,
-    Identification NVARCHAR(20) NOT NULL,
-    NormalizedIdentification AS dbo.fn_NormalizeIdentification(Identification) PERSISTED NOT NULL,
-    IsPrimary BIT NOT NULL CONSTRAINT DF_PersonIdentification_IsPrimary DEFAULT (0),
-    CreatedAt DATETIME2(3) NOT NULL
-        CONSTRAINT DF_PersonIdentification_CreatedAt DEFAULT (SYSUTCDATETIME()),
-    CreatedByUserId UNIQUEIDENTIFIER NULL,
-    UpdatedAt DATETIME2(3) NULL,
-    UpdatedByUserId UNIQUEIDENTIFIER NULL,
-    CONSTRAINT CK_PersonIdentification_NotBlank
-        CHECK (LEN(LTRIM(RTRIM(Identification))) > 0),
-    CONSTRAINT FK_PersonIdentification_Person
-        FOREIGN KEY (PersonId) REFERENCES dbo.Person (PersonId),
-    CONSTRAINT FK_PersonIdentification_Type
-        FOREIGN KEY (IdentificationTypeId) REFERENCES dbo.IdentificationType (IdentificationTypeId),
-    CONSTRAINT FK_PersonIdentification_CreatedBy
-        FOREIGN KEY (CreatedByUserId) REFERENCES dbo.AppUser (UserId),
-    CONSTRAINT FK_PersonIdentification_UpdatedBy
-        FOREIGN KEY (UpdatedByUserId) REFERENCES dbo.AppUser (UserId),
-    CONSTRAINT UQ_PersonIdentification_Type_Normalized
-        UNIQUE (IdentificationTypeId, NormalizedIdentification),
-    CONSTRAINT UQ_PersonIdentification_Id_Person
-        UNIQUE (PersonIdentificationId, PersonId)
+    CONSTRAINT ck_person_identification_not_blank
+        CHECK (btrim(identification) <> ''),
+    CONSTRAINT fk_person_identification_person
+        FOREIGN KEY (person_id)
+        REFERENCES public.person (person_id),
+    CONSTRAINT fk_person_identification_type
+        FOREIGN KEY (identification_type_id)
+        REFERENCES public.identification_type (identification_type_id),
+    CONSTRAINT fk_person_identification_created_by
+        FOREIGN KEY (created_by_user_id)
+        REFERENCES public.app_user (user_id),
+    CONSTRAINT fk_person_identification_updated_by
+        FOREIGN KEY (updated_by_user_id)
+        REFERENCES public.app_user (user_id),
+    CONSTRAINT uq_person_identification_type_normalized
+        UNIQUE (identification_type_id, normalized_identification),
+    CONSTRAINT uq_person_identification_id_person
+        UNIQUE (person_identification_id, person_id)
 );
-GO
 
-CREATE UNIQUE INDEX UX_PersonIdentification_OnePrimaryPerPerson
-    ON dbo.PersonIdentification (PersonId)
-    WHERE IsPrimary = 1;
-GO
+CREATE UNIQUE INDEX ux_person_identification_one_primary_per_person
+    ON public.person_identification (person_id) WHERE is_primary;

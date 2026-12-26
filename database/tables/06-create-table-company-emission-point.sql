@@ -1,88 +1,24 @@
-/*
-Script: 06-create-table-company-emission-point.sql
-Entidad: dbo.CompanyEmissionPoint
-Fuente: Script actual de BD Nicole recibido el 2026-06-19
-Objetivo:
-    Crear la tabla CompanyEmissionPoint segun la estructura actualmente existente en BD.
+CREATE TABLE public.company_emission_point (
+    company_emission_point_id uuid NOT NULL DEFAULT uuidv7(),
+    company_branch_id uuid NOT NULL,
+    emission_point_code varchar(10) NOT NULL,
+    name varchar(150),
+    status char(1) NOT NULL DEFAULT 'A',
+    created_by varchar(80) NOT NULL,
+    created_at timestamptz(0) NOT NULL DEFAULT statement_timestamp(),
+    updated_by varchar(80),
+    updated_at timestamptz(0),
 
-Concepto:
-    CompanyEmissionPoint representa cada punto de emision asociado a una sucursal.
-
-Dependencias:
-    - dbo.CompanyBranch(CompanyBranchId)
-    - dbo.EntityStatus(StatusCode)
-*/
-
-SET ANSI_NULLS ON;
-GO
-
-SET QUOTED_IDENTIFIER ON;
-GO
-
-IF OBJECT_ID(N'dbo.CompanyEmissionPoint', N'U') IS NOT NULL
-BEGIN
-    PRINT 'La tabla dbo.CompanyEmissionPoint ya existe.';
-    RETURN;
-END
-GO
-
-CREATE TABLE dbo.CompanyEmissionPoint
-(
-    CompanyEmissionPointId UNIQUEIDENTIFIER NOT NULL,
-    CompanyBranchId UNIQUEIDENTIFIER NOT NULL,
-    EmissionPointCode VARCHAR(10) NOT NULL,
-    Name NVARCHAR(150) NULL,
-    Status CHAR(1) NOT NULL,
-    CreatedBy NVARCHAR(80) NOT NULL,
-    CreatedAt DATETIME2(0) NOT NULL,
-    UpdatedBy NVARCHAR(80) NULL,
-    UpdatedAt DATETIME2(0) NULL,
-
-    CONSTRAINT PK_CompanyEmissionPoint
-        PRIMARY KEY CLUSTERED (CompanyEmissionPointId),
-
-    CONSTRAINT UQ_CompanyEmissionPoint_Branch_EmissionPointCode
-        UNIQUE NONCLUSTERED (CompanyBranchId, EmissionPointCode)
+    CONSTRAINT pk_company_emission_point
+        PRIMARY KEY (company_emission_point_id),
+    CONSTRAINT uq_company_emission_point_branch_emission_point_code
+        UNIQUE (company_branch_id, emission_point_code),
+    CONSTRAINT fk_company_emission_point_company_branch
+        FOREIGN KEY (company_branch_id)
+        REFERENCES public.company_branch (company_branch_id),
+    CONSTRAINT fk_company_emission_point_status
+        FOREIGN KEY (status)
+        REFERENCES public.entity_status (status_code),
+    CONSTRAINT ck_company_emission_point_code_not_blank
+        CHECK (btrim(emission_point_code) <> '')
 );
-GO
-
-ALTER TABLE dbo.CompanyEmissionPoint
-ADD CONSTRAINT DF_CompanyEmissionPoint_Id
-    DEFAULT (NEWSEQUENTIALID()) FOR CompanyEmissionPointId;
-GO
-
-ALTER TABLE dbo.CompanyEmissionPoint
-ADD CONSTRAINT DF_CompanyEmissionPoint_Status
-    DEFAULT ('A') FOR Status;
-GO
-
-ALTER TABLE dbo.CompanyEmissionPoint
-ADD CONSTRAINT DF_CompanyEmissionPoint_CreatedAt
-    DEFAULT (SYSDATETIME()) FOR CreatedAt;
-GO
-
-ALTER TABLE dbo.CompanyEmissionPoint WITH CHECK
-ADD CONSTRAINT FK_CompanyEmissionPoint_CompanyBranch
-    FOREIGN KEY (CompanyBranchId)
-    REFERENCES dbo.CompanyBranch (CompanyBranchId);
-GO
-
-ALTER TABLE dbo.CompanyEmissionPoint CHECK CONSTRAINT FK_CompanyEmissionPoint_CompanyBranch;
-GO
-
-ALTER TABLE dbo.CompanyEmissionPoint WITH CHECK
-ADD CONSTRAINT FK_CompanyEmissionPoint_Status
-    FOREIGN KEY (Status)
-    REFERENCES dbo.EntityStatus (StatusCode);
-GO
-
-ALTER TABLE dbo.CompanyEmissionPoint CHECK CONSTRAINT FK_CompanyEmissionPoint_Status;
-GO
-
-ALTER TABLE dbo.CompanyEmissionPoint WITH CHECK
-ADD CONSTRAINT CK_CompanyEmissionPoint_Code_NotBlank
-    CHECK (LEN(LTRIM(RTRIM(EmissionPointCode))) > 0);
-GO
-
-ALTER TABLE dbo.CompanyEmissionPoint CHECK CONSTRAINT CK_CompanyEmissionPoint_Code_NotBlank;
-GO

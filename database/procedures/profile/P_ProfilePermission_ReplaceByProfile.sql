@@ -15,6 +15,7 @@ Dependencias:
     - dbo.Permission
     - dbo.ProfilePermission
     - dbo.PermissionCodeListType
+    - dbo.fn_HasEffectivePermission
 */
 
 SET ANSI_NULLS ON;
@@ -27,7 +28,9 @@ CREATE OR ALTER PROCEDURE dbo.P_ProfilePermission_ReplaceByProfile
     @CompanyId UNIQUEIDENTIFIER,
     @ProfileId UNIQUEIDENTIFIER,
     @PermissionCodes dbo.PermissionCodeListType READONLY,
-    @UpdatedBy NVARCHAR(80)
+    @UpdatedBy NVARCHAR(80),
+    @ActorUserId UNIQUEIDENTIFIER = NULL,
+    @ActorProfileId UNIQUEIDENTIFIER = NULL
 )
 AS
 BEGIN
@@ -61,6 +64,22 @@ BEGIN
     BEGIN
         SELECT CAST(1001 AS INT) AS result_code,
                N'UpdatedBy is required.' AS result_message,
+               CAST(NULL AS NVARCHAR(20)) AS operation;
+        RETURN;
+    END;
+
+    IF @ActorUserId IS NULL OR @ActorProfileId IS NULL
+    BEGIN
+        SELECT CAST(1001 AS INT) AS result_code,
+               N'ActorUserId and ActorProfileId are required.' AS result_message,
+               CAST(NULL AS NVARCHAR(20)) AS operation;
+        RETURN;
+    END;
+
+    IF dbo.fn_HasEffectivePermission(@ActorUserId, @CompanyId, @ActorProfileId, N'permission.assign') = 0
+    BEGIN
+        SELECT CAST(3001 AS INT) AS result_code,
+               N'Permission denied: permission.assign is required.' AS result_message,
                CAST(NULL AS NVARCHAR(20)) AS operation;
         RETURN;
     END;

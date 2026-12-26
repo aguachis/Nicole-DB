@@ -1,65 +1,36 @@
-/*
-Script: 01-seed-base-permissions.sql
-Objetivo:
-    Insertar permisos base de administracion para el ERP inicial.
+-- PostgreSQL. Ejecutar después de 00-seed-base-catalogs.sql.
+-- El catálogo es global. Las asignaciones a perfiles se gestionan por empresa.
+BEGIN;
 
-Uso:
-    Ejecutar despues de crear dbo.Permission.
-*/
+WITH base_permissions (code, name, description) AS (
+    VALUES
+        ('company.read',      'Consultar empresas',    'Consultar los datos de la empresa'),
+        ('company.update',    'Actualizar empresa',    'Modificar los datos de la empresa'),
 
-SET NOCOUNT ON;
-GO
+        ('user.read',         'Consultar usuarios',    'Consultar los usuarios de la empresa'),
+        ('user.create',       'Crear usuarios',        'Registrar usuarios en la empresa'),
+        ('user.update',       'Actualizar usuarios',   'Modificar los datos de los usuarios'),
+        ('user.deactivate',   'Desactivar usuarios',   'Desactivar usuarios sin eliminarlos'),
 
-DECLARE @CreatedBy NVARCHAR(80) = N'base.seed';
+        ('profile.read',      'Consultar perfiles',    'Consultar perfiles y sus asignaciones a usuarios'),
+        ('profile.create',    'Crear perfiles',        'Crear perfiles de la empresa'),
+        ('profile.update',    'Actualizar perfiles',   'Modificar los datos de los perfiles'),
+        ('profile.assign',    'Asignar perfiles',      'Asignar perfiles a usuarios de la misma empresa'),
+        ('profile.revoke',    'Revocar perfiles',      'Retirar la asignación de un perfil a un usuario'),
 
-DECLARE @BasePermissions TABLE
-(
-    Code NVARCHAR(150) NOT NULL PRIMARY KEY,
-    Name NVARCHAR(150) NOT NULL,
-    Description NVARCHAR(250) NULL,
-    ModuleCode NVARCHAR(50) NOT NULL
-);
+        ('permission.read',   'Consultar permisos',    'Consultar el catálogo de permisos'),
+        ('permission.assign', 'Asignar permisos',      'Gestionar los permisos asignados a un perfil'),
 
-INSERT INTO @BasePermissions (Code, Name, Description, ModuleCode)
-VALUES
-    (N'company.read', N'Consultar empresas', N'Permite consultar datos de empresa', N'company'),
-    (N'company.update', N'Actualizar empresa', N'Permite actualizar datos de empresa', N'company'),
-    (N'user.read', N'Consultar usuarios', N'Permite consultar usuarios de la empresa', N'user'),
-    (N'user.create', N'Crear usuarios', N'Permite crear usuarios en la empresa', N'user'),
-    (N'user.update', N'Actualizar usuarios', N'Permite actualizar usuarios', N'user'),
-    (N'user.disable', N'Desactivar usuarios', N'Permite desactivar usuarios', N'user'),
-    (N'profile.read', N'Consultar perfiles', N'Permite consultar perfiles', N'profile'),
-    (N'profile.create', N'Crear perfiles', N'Permite crear perfiles', N'profile'),
-    (N'profile.update', N'Actualizar perfiles', N'Permite actualizar perfiles', N'profile'),
-    (N'profile.assign', N'Asignar perfiles', N'Permite asignar perfiles a usuarios', N'profile'),
-    (N'permission.read', N'Consultar permisos', N'Permite consultar permisos', N'permission'),
-    (N'permission.assign', N'Asignar permisos', N'Permite asignar permisos a perfiles', N'permission');
-
-INSERT INTO dbo.Permission
-(
-    PermissionId,
-    Code,
-    Name,
-    Description,
-    ModuleCode,
-    Status,
-    CreatedBy,
-    CreatedAt
+        ('client.read',       'Consultar clientes',    'Consultar los clientes de la empresa'),
+        ('client.create',     'Crear clientes',        'Resolver la identificación y registrar clientes en la empresa'),
+        ('client.update',     'Actualizar clientes',   'Modificar los datos comerciales del cliente en la empresa'),
+        ('client.deactivate', 'Desactivar clientes',   'Desactivar clientes sin eliminarlos'),
+        ('client.reactivate', 'Reactivar clientes',    'Reactivar la relación comercial con un cliente inactivo')
 )
-SELECT
-    NEWID(),
-    bp.Code,
-    bp.Name,
-    bp.Description,
-    bp.ModuleCode,
-    'A',
-    @CreatedBy,
-    SYSDATETIME()
-FROM @BasePermissions bp
-WHERE NOT EXISTS
-(
-    SELECT 1
-    FROM dbo.Permission p
-    WHERE p.Code = bp.Code
-);
-GO
+INSERT INTO public.permission (code, name, description, module_code, created_by)
+SELECT code, name, description, split_part(code, '.', 1), 'base.seed'
+FROM base_permissions
+-- Conservar también los permisos inactivos y las personalizaciones existentes.
+ON CONFLICT (code) DO NOTHING;
+
+COMMIT;

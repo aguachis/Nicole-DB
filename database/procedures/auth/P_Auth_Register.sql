@@ -8,7 +8,7 @@ Flujo:
     1. Busca o crea la persona del usuario
     2. Crea la empresa, sucursal y punto de emision iniciales
     3. Busca o crea el perfil ADMIN de la empresa
-    4. Crea permisos base si no existen y los asigna al perfil
+    4. Asigna al perfil los permisos iniciales activos del catalogo existente
     5. Crea el usuario asociado directamente a esa empresa y perfil
 
 Reglas:
@@ -336,60 +336,25 @@ BEGIN
             );
         END
 
-        DECLARE @BasePermissions TABLE
-        (
-            Code NVARCHAR(150) NOT NULL PRIMARY KEY,
-            Name NVARCHAR(150) NOT NULL,
-            Description NVARCHAR(250) NULL,
-            ModuleCode NVARCHAR(50) NOT NULL
-        );
-
-        INSERT INTO @BasePermissions (Code, Name, Description, ModuleCode)
+        -- ADMIN receives only the approved codes already present in the catalog.
+        DECLARE @AdminPermissions TABLE (Code NVARCHAR(150) NOT NULL PRIMARY KEY);
+        INSERT INTO @AdminPermissions (Code)
         VALUES
-            (N'company.read', N'Consultar empresas', N'Permite consultar datos de empresa', N'company'),
-            (N'company.update', N'Actualizar empresa', N'Permite actualizar datos de empresa', N'company'),
-            (N'user.read', N'Consultar usuarios', N'Permite consultar usuarios de la empresa', N'user'),
-            (N'user.create', N'Crear usuarios', N'Permite crear usuarios en la empresa', N'user'),
-            (N'user.update', N'Actualizar usuarios', N'Permite actualizar usuarios', N'user'),
-            (N'user.disable', N'Desactivar usuarios', N'Permite desactivar usuarios', N'user'),
-            (N'profile.read', N'Consultar perfiles', N'Permite consultar perfiles', N'profile'),
-            (N'profile.create', N'Crear perfiles', N'Permite crear perfiles', N'profile'),
-            (N'profile.update', N'Actualizar perfiles', N'Permite actualizar perfiles', N'profile'),
-            (N'profile.assign', N'Asignar perfiles', N'Permite asignar perfiles a usuarios', N'profile'),
-            (N'permission.read', N'Consultar permisos', N'Permite consultar permisos', N'permission'),
-            (N'permission.assign', N'Asignar permisos', N'Permite asignar permisos a perfiles', N'permission'),
-            (N'client.read', N'Consultar clientes', N'Consulta clientes y registro exacto', N'client'),
-            (N'client.create', N'Crear clientes', N'Crea relaciones cliente por empresa', N'client'),
-            (N'client.update', N'Actualizar clientes', N'Actualiza datos comerciales locales', N'client'),
-            (N'client.deactivate', N'Desactivar clientes', N'Desactiva clientes sin borrarlos', N'client');
+            (N'company.read'), (N'company.update'),
+            (N'user.read'), (N'user.create'), (N'user.update'), (N'user.deactivate'),
+            (N'profile.read'), (N'profile.create'), (N'profile.update'),
+            (N'profile.assign'), (N'profile.revoke'),
+            (N'permission.read'), (N'permission.assign'),
+            (N'client.read'), (N'client.create'), (N'client.update'), (N'client.deactivate');
 
-        INSERT INTO dbo.Permission
-        (
-            PermissionId,
-            Code,
-            Name,
-            Description,
-            ModuleCode,
-            Status,
-            CreatedBy,
-            CreatedAt
-        )
-        SELECT
-            NEWID(),
-            bp.Code,
-            bp.Name,
-            bp.Description,
-            bp.ModuleCode,
-            'A',
-            @CreatedBy,
-            SYSDATETIME()
-        FROM @BasePermissions bp
-        WHERE NOT EXISTS
-        (
-            SELECT 1
-            FROM dbo.Permission p
-            WHERE p.Code = bp.Code
-        );
+        IF EXISTS (SELECT Code FROM @AdminPermissions EXCEPT SELECT Code FROM dbo.Permission)
+        BEGIN
+            ROLLBACK TRAN;
+            SELECT CAST(4003 AS INT) AS result_code,
+                   N'Base permission catalog is incomplete.' AS result_message,
+                   CAST(NULL AS NVARCHAR(20)) AS operation;
+            RETURN;
+        END;
 
         INSERT INTO dbo.ProfilePermission
         (
@@ -408,9 +373,10 @@ BEGIN
             @CreatedBy,
             SYSDATETIME()
         FROM dbo.Permission p
-        INNER JOIN @BasePermissions bp
+        INNER JOIN @AdminPermissions bp
             ON bp.Code = p.Code
-        WHERE NOT EXISTS
+        WHERE p.Status = 'A'
+          AND NOT EXISTS
         (
             SELECT 1
             FROM dbo.ProfilePermission pp
