@@ -1,7 +1,7 @@
 -- La contraseña ya debe llegar como hash calculado por el backend.
 CREATE OR REPLACE FUNCTION nicole_private.insert_account(
     p_person_id uuid,
-    p_email text, p_password_hash text, p_username text, p_actor text
+    p_email text, p_password_hash text, p_actor text
 ) RETURNS uuid
 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
 AS $$
@@ -10,11 +10,11 @@ DECLARE
     new_user uuid;
 BEGIN
     IF login IS NULL OR login !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
-       OR nullif(btrim(p_password_hash), '') IS NULL THEN
+       OR p_password_hash IS NULL OR p_password_hash !~ '[^[:space:]]' THEN
         RAISE EXCEPTION 'Correo o hash de contraseña inválido' USING ERRCODE = 'N1001';
     END IF;
-    INSERT INTO public.app_user (person_id, email, password_hash, username, created_by)
-    VALUES (p_person_id, login, p_password_hash, nullif(btrim(p_username), ''), p_actor)
+    INSERT INTO public.app_user (person_id, email, password_hash, created_by)
+    VALUES (p_person_id, login, p_password_hash, p_actor)
     RETURNING user_id INTO new_user;
     RETURN new_user;
 END;
@@ -56,15 +56,13 @@ BEGIN
         WHERE user_profile.status <> 'A'
     RETURNING CASE WHEN OLD.user_id IS NULL THEN 'ASSIGN' ELSE 'REACTIVATE' END INTO operation;
     IF NOT FOUND THEN RETURN 'NOOP'; END IF;
-    INSERT INTO public.user_profile_audit (user_id, company_id, profile_id, operation_code, actor)
-    VALUES (p_user_id, p_company_id, p_profile_id, operation, p_actor);
     RETURN operation;
 END;
 $$;
 REVOKE EXECUTE ON FUNCTION nicole_private.assign_company_profile FROM PUBLIC;
 
--- Solo para el servicio de registro tras autenticar al titular de una cuenta existente.
-CREATE OR REPLACE FUNCTION public.register_company_for_user(
+-- El alta inicial también crea la empresa mientras el correo está pendiente de verificación.
+CREATE OR REPLACE FUNCTION nicole_private.insert_company(
     p_user_id uuid, p_company_identification text, p_business_name text,
     p_establishment_code text DEFAULT '001', p_emission_point_code text DEFAULT '001'
 ) RETURNS TABLE (
@@ -76,7 +74,7 @@ AS $$
 DECLARE
     login text;
     actor text := p_user_id::text;
-    company_doc text := upper(translate(p_company_identification, ' -.', ''));
+    company_doc text := translate(p_company_identification, ' -.', '');
     -- Lista explícita para que nuevos permisos del catálogo no se concedan por accidente.
     admin_codes constant text[] := ARRAY[
         'company.read', 'company.update',
@@ -86,8 +84,9 @@ DECLARE
         'client.read', 'client.create', 'client.update', 'client.deactivate', 'client.reactivate'
     ];
 BEGIN
-    IF nullif(company_doc, '') IS NULL OR nullif(btrim(p_business_name), '') IS NULL THEN
-        RAISE EXCEPTION 'La empresa requiere identificación y razón social' USING ERRCODE = 'N1001';
+    IF company_doc IS NULL OR company_doc !~ '^[0-9]{13}$'
+       OR p_business_name IS NULL OR p_business_name !~ '[^[:space:]]' THEN
+        RAISE EXCEPTION 'La empresa requiere un RUC de 13 dígitos y razón social' USING ERRCODE = 'N1001';
     END IF;
     IF (SELECT count(*) FROM public.permission pm WHERE pm.code = ANY(admin_codes))
         <> cardinality(admin_codes) THEN
@@ -96,8 +95,7 @@ BEGIN
 
     SELECT u.user_id, u.person_id, u.email INTO user_id, person_id, login
     FROM public.app_user u JOIN public.person p ON p.person_id = u.person_id
-    WHERE u.user_id = p_user_id AND u.status = 'A' AND NOT u.is_blocked
-      AND p.status = 'A' AND p.person_type = 'N' FOR SHARE OF u, p;
+    WHERE u.user_id = p_user_id AND p.status = 'A' AND p.person_type = 'N' FOR SHARE OF u, p;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Cuenta no disponible para el registro' USING ERRCODE = 'N3001';
     END IF;
@@ -128,14 +126,34 @@ BEGIN
     RETURN NEXT;
 END;
 $$;
+REVOKE EXECUTE ON FUNCTION nicole_private.insert_company FROM PUBLIC;
+
+-- Las empresas posteriores requieren una cuenta habilitada con correo verificado.
+CREATE OR REPLACE FUNCTION public.register_company_for_user(
+    p_user_id uuid, p_company_identification text, p_business_name text,
+    p_establishment_code text DEFAULT '001', p_emission_point_code text DEFAULT '001'
+) RETURNS TABLE (
+    company_id uuid, company_branch_id uuid, company_emission_point_id uuid,
+    person_id uuid, user_id uuid, profile_id uuid
+)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    PERFORM FROM nicole_private.active_accounts u WHERE u.user_id = p_user_id FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Cuenta no disponible para el registro' USING ERRCODE = 'N3001';
+    END IF;
+    RETURN QUERY SELECT * FROM nicole_private.insert_company(
+        p_user_id, p_company_identification, p_business_name, p_establishment_code, p_emission_point_code);
+END;
+$$;
 REVOKE EXECUTE ON FUNCTION public.register_company_for_user FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION public.register_company(
     p_company_identification text, p_business_name text, p_email text, p_password_hash text,
     p_type_code text, p_identification text, p_first_name text, p_last_name text,
     p_middle_name text DEFAULT NULL, p_person_phone text DEFAULT NULL,
-    p_username text DEFAULT NULL, p_establishment_code text DEFAULT '001',
-    p_emission_point_code text DEFAULT '001'
+    p_establishment_code text DEFAULT '001', p_emission_point_code text DEFAULT '001'
 ) RETURNS TABLE (
     company_id uuid, company_branch_id uuid, company_emission_point_id uuid,
     person_id uuid, user_id uuid, profile_id uuid
@@ -150,8 +168,8 @@ BEGIN
         p_type_code, p_identification, 'N', actor, NULL, p_first_name, p_middle_name,
         p_last_name, p_person_phone => p_person_phone, p_for_user => true
     ) r;
-    new_user := nicole_private.insert_account(person_id, p_email, p_password_hash, p_username, actor);
-    RETURN QUERY SELECT * FROM public.register_company_for_user(
+    new_user := nicole_private.insert_account(person_id, p_email, p_password_hash, actor);
+    RETURN QUERY SELECT * FROM nicole_private.insert_company(
         new_user, p_company_identification, p_business_name, p_establishment_code, p_emission_point_code
     );
 END;
@@ -183,7 +201,7 @@ CREATE OR REPLACE FUNCTION public.create_user(
     p_user_id uuid, p_company_id uuid, p_profile_id uuid, p_target_profile_id uuid,
     p_email text, p_password_hash text, p_type_code text, p_identification text,
     p_first_name text DEFAULT NULL, p_last_name text DEFAULT NULL,
-    p_middle_name text DEFAULT NULL, p_person_phone text DEFAULT NULL, p_username text DEFAULT NULL
+    p_middle_name text DEFAULT NULL, p_person_phone text DEFAULT NULL
 ) RETURNS TABLE (user_id uuid, person_id uuid)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
@@ -195,7 +213,7 @@ BEGIN
         p_type_code, p_identification, 'N', p_user_id::text, p_user_id,
         p_first_name, p_middle_name, p_last_name, p_person_phone => p_person_phone, p_for_user => true
     ) r;
-    user_id := nicole_private.insert_account(person_id, p_email, p_password_hash, p_username, p_user_id::text);
+    user_id := nicole_private.insert_account(person_id, p_email, p_password_hash, p_user_id::text);
     PERFORM nicole_private.assign_company_profile(user_id, p_company_id, p_target_profile_id, p_user_id::text);
     RETURN NEXT;
 END;

@@ -255,4 +255,4 @@ Las siguientes claves no pueden expresarse como una marca en una sola columna de
 
 `PersonTypeId` admite solo `N`, `J` y `P`; `Person.PersonType` es obligatorio. Las identificaciones visibles y normalizadas admiten hasta 20 caracteres. `Company.ParentCompanyId` conserva su FK y CHECK de autorreferencia; `TR_Company_AcyclicHierarchy` rechaza ciclos indirectos con un bloqueo de aplicación transaccional.
 
-El inventario canúnico `database/tables/indexes/02-recommended-indexes.sql` incluye rutas por `Company(ParentCompanyId)` filtrado, `PersonIdentification(PersonId)`, `ProfilePermission(PermissionId)` y `Client(PersonId)`, además de índices para consultas de usuarios, perfiles, permisos, sucursales y clientes.
+Para el esquema actual de PostgreSQL consulta el [inventario de índices secundarios](../../tables/indexes/02-recommended-indexes.sql) y la [guía de comprobación](../../tables/indexes/README.md). El diagrama anterior describe SQL Server.

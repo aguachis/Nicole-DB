@@ -17,10 +17,10 @@ CREATE TABLE public.permission (
     CONSTRAINT fk_permission_status
         FOREIGN KEY (status)
         REFERENCES public.entity_status (status_code),
-    CONSTRAINT ck_permission_code_not_blank
-        CHECK (btrim(code) <> ''),
-    CONSTRAINT ck_permission_module_code_not_blank
-        CHECK (btrim(module_code) <> ''),
+    CONSTRAINT ck_permission_code
+        CHECK (code <> '' AND code = lower(code) AND code !~ '[[:space:]]'),
+    CONSTRAINT ck_permission_module_code
+        CHECK (module_code <> '' AND module_code = split_part(code, '.', 1)),
     CONSTRAINT ck_permission_name_not_blank
-        CHECK (btrim(name) <> '')
+        CHECK (name ~ '[^[:space:]]')
 );

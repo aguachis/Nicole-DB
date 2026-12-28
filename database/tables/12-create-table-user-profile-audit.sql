@@ -5,7 +5,8 @@ CREATE TABLE public.user_profile_audit (
     profile_id uuid NOT NULL,
     operation_code varchar(20) NOT NULL,
     actor varchar(80) NOT NULL,
-    occurred_at timestamptz(3) NOT NULL DEFAULT statement_timestamp(),
+    database_user name NOT NULL DEFAULT session_user,
+    occurred_at timestamptz(3) NOT NULL DEFAULT clock_timestamp(),
 
     CONSTRAINT pk_user_profile_audit
         PRIMARY KEY (user_profile_audit_id),
@@ -21,5 +22,5 @@ CREATE TABLE public.user_profile_audit (
     CONSTRAINT ck_user_profile_audit_operation_code
         CHECK (operation_code IN ('ASSIGN', 'REVOKE', 'REACTIVATE')),
     CONSTRAINT ck_user_profile_audit_actor_not_blank
-        CHECK (btrim(actor) <> '')
+        CHECK (actor ~ '[^[:space:]]')
 );

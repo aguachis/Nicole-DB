@@ -19,6 +19,6 @@ CREATE TABLE public.company_emission_point (
     CONSTRAINT fk_company_emission_point_status
         FOREIGN KEY (status)
         REFERENCES public.entity_status (status_code),
-    CONSTRAINT ck_company_emission_point_code_not_blank
-        CHECK (btrim(emission_point_code) <> '')
+    CONSTRAINT ck_company_emission_point_code
+        CHECK (emission_point_code <> '' AND emission_point_code !~ '[[:space:]]')
 );

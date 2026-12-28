@@ -16,9 +16,9 @@ CREATE TABLE public.person (
     CONSTRAINT pk_person
         PRIMARY KEY (person_id),
     CONSTRAINT ck_person_legal_name_not_blank
-        CHECK (btrim(legal_name) <> ''),
+        CHECK (legal_name ~ '[^[:space:]]'),
     CONSTRAINT ck_person_phone_not_blank
-        CHECK (phone IS NULL OR btrim(phone) <> ''),
+        CHECK (phone ~ '[^[:space:]]'),
     CONSTRAINT fk_person_person_type
         FOREIGN KEY (person_type)
         REFERENCES public.person_type (person_type_id),

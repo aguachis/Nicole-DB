@@ -48,10 +48,6 @@ AS $$
 $$;
 REVOKE EXECUTE ON FUNCTION nicole_private.lock_document FROM PUBLIC;
 
--- Búsqueda por prefijo para detectar coincidencias entre cédula y RUC.
-CREATE INDEX IF NOT EXISTS ix_person_identification_prefix
-    ON public.person_identification (left(normalized_identification, 10), identification_type_id);
-
 -- Proteger también las escrituras directas. Un parecido entre documentos solo bloquea
 -- el alta de otra persona natural, nunca autoriza a vincular identidades.
 CREATE OR REPLACE FUNCTION nicole_private.check_person_document()

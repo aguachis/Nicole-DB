@@ -12,6 +12,8 @@ CREATE TABLE public.person_type (
         CHECK (person_type_id IN ('N', 'J', 'P')),
     CONSTRAINT uq_person_type_name
         UNIQUE (name),
+    CONSTRAINT ck_person_type_name
+        CHECK (name ~ '[^[:space:]]'),
     CONSTRAINT fk_person_type_status
         FOREIGN KEY (status)
         REFERENCES public.entity_status (status_code)

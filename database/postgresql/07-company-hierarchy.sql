@@ -26,7 +26,8 @@ BEGIN
         FROM public.company c WHERE c.company_id = ancestor_id FOR SHARE;
     END LOOP;
     INSERT INTO public.company_hierarchy_audit (company_id, previous_parent_id, new_parent_id, actor)
-    VALUES (NEW.company_id, previous_id, NEW.parent_company_id, coalesce(nullif(responsible, ''), session_user::text));
+    VALUES (NEW.company_id, previous_id, NEW.parent_company_id,
+            CASE WHEN responsible ~ '[^[:space:]]' THEN responsible ELSE session_user::text END);
     RETURN NULL;
 END;
 $$;
@@ -35,19 +36,6 @@ REVOKE EXECUTE ON FUNCTION nicole_private.check_company_hierarchy FROM PUBLIC;
 CREATE OR REPLACE TRIGGER check_company_hierarchy
 AFTER INSERT OR UPDATE OF parent_company_id ON public.company
 FOR EACH ROW EXECUTE FUNCTION nicole_private.check_company_hierarchy();
-
-CREATE OR REPLACE FUNCTION nicole_private.protect_hierarchy_audit()
-RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
-AS $$
-BEGIN
-    RAISE EXCEPTION 'El historial corporativo es de solo lectura' USING ERRCODE = 'N4003';
-END;
-$$;
-REVOKE EXECUTE ON FUNCTION nicole_private.protect_hierarchy_audit FROM PUBLIC;
-
-CREATE OR REPLACE TRIGGER protect_hierarchy_audit
-BEFORE UPDATE OR DELETE ON public.company_hierarchy_audit
-FOR EACH ROW EXECUTE FUNCTION nicole_private.protect_hierarchy_audit();
 
 -- La empresa activa es la filial. El mismo actor debe poder gestionar cada extremo afectado.
 CREATE OR REPLACE FUNCTION public.set_company_parent(

@@ -15,11 +15,11 @@ SELECT * FROM public.register_company(
 );
 ```
 
-El backend calcula el hash antes de llamar a la función. Los parámetros `$5` y `$6` identifican a la persona natural que será representante y administradora. El identificador de la empresa se normaliza por separado y debe ser único. Los códigos de la matriz y del punto de emisión son `001` por defecto.
+El backend calcula el hash antes de llamar a la función. El parámetro `$1` es el RUC de la empresa. Tras quitar espacios, puntos y guiones deben quedar 13 dígitos. Se conserva cualquier cero inicial y se exige unicidad. La validación comprueba el formato, sin consultar al SRI ni calcular el dígito verificador. Los parámetros `$5` y `$6` identifican a la persona natural que será representante y administradora. Los códigos de la matriz y del punto de emisión son `001` por defecto.
 
 La función devuelve `company_id`, `company_branch_id`, `company_emission_point_id`, `person_id`, `user_id` y `profile_id`. El perfil inicial `ADMIN` recibe únicamente los permisos activos de la lista de 18 códigos. La asignación al usuario se registra en `user_profile_audit`. Si falta un código, se repite el correo o falla una escritura, PostgreSQL revierte el registro completo.
 
-La cuenta se vincula a la empresa en `user_company`. Para reutilizar una cuenta autenticada, consultar los perfiles disponibles o vincular empresas, sigue la [guía de acceso y jerarquía](corporate.md).
+Antes del primer acceso el usuario debe confirmar el correo con el enlace de [verificación](authentication.md). El correo es el único identificador de inicio de sesión. El alta lo convierte a minúsculas y recorta espacios externos. Cada persona tiene como máximo una cuenta, incluso si se intenta registrar con otro correo. Para crear otra empresa del mismo titular usa `register_company_for_user`. Para dar acceso a una empresa existente usa `assign_company_access` con la identidad verificada y los permisos correspondientes. Consulta la [guía de acceso y jerarquía](corporate.md).
 
 Para crear una cuenta nueva llama a [`public.create_user`](04-registration.sql) con los tres identificadores de sesión, el perfil que recibirá el usuario, correo, hash y documento. Requiere `user.create` y `profile.assign`. Registro, usuarios y clientes comparten [`nicole_private.resolve_or_create_person`](03-person.sql). Un documento existente reutiliza la persona y conserva los datos globales.
 
@@ -93,7 +93,7 @@ Si el tipo de documento deja de admitir facturación, se puede editar el contact
 
 ## Acceso y errores
 
-El propietario instala las funciones. Se retira `EXECUTE` a `PUBLIC` y se reserva `nicole_private` para la implementación. Concede al backend de confianza solo la ejecución de las funciones que necesite. Restringe `register_company` y `register_company_for_user` al servicio de registro y `list_session_profiles` al servicio de autenticación. Evita dar acceso directo a tablas o exponer las credenciales del propietario a la aplicación.
+El propietario instala las funciones y aplica los [permisos de servicio](../security/README.md). El backend usa `nicole_registration` para las dos altas de empresa, `nicole_auth` para la [autenticación y las sesiones](authentication.md), y `nicole_api` para las operaciones del ERP. Cada grupo requiere un login distinto. Las tablas, los historiales y el esquema `nicole_private` quedan reservados al propietario.
 
 | SQLSTATE | Significado |
 | --- | --- |
@@ -102,23 +102,24 @@ El propietario instala las funciones. Se retira `EXECUTE` a `PUBLIC` y se reserv
 | `N3001` | El permiso no está vigente para el usuario, empresa y perfil indicados. |
 | `N4001` | Cliente duplicado o documento de otra persona. |
 | `N4002` | Posible coincidencia de identidad o falta de confirmación. |
-| `N4003` | Referencia incompatible, documento no facturable, perfil inválido, ciclo de empresas o catálogo inicial incompleto. |
+| `N4003` | Referencia incompatible, documento no facturable, perfil inválido, ciclo de empresas, catálogo inicial incompleto o intento de modificar un historial. |
 
-Se conservan los errores nativos de PostgreSQL, por ejemplo `23505` por correo o identificación de empresa duplicados y `23514` por crédito negativo. Si varias llamadas forman una sola operación, agrúpalas en una transacción.
+Se conservan los errores nativos de PostgreSQL. Ante `23505`, el controlador puede distinguir las restricciones `uq_app_user_person` (persona con cuenta), `uq_app_user_email` (correo ocupado), `uq_company_identification` (RUC repetido) y `uq_profile_company_name` (perfil repetido en esa empresa). Un crédito negativo produce `23514`. Si varias llamadas forman una sola operación, agrúpalas en una transacción.
 
 ## Pruebas
 
-Prepara una base desechable con las tablas, las semillas y los siete archivos de funciones. Con el propietario ejecuta desde la raíz del repositorio los siguientes comandos, adaptando la conexión a tu base de pruebas.
+Prepara una base desechable con las tablas, los [índices secundarios](../tables/indexes/02-recommended-indexes.sql), las semillas y los once archivos de funciones. Con el propietario ejecuta desde la raíz del repositorio los siguientes comandos, adaptando la conexión a tu base de pruebas.
 
 ```powershell
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/indexes.sql
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/access-integrity.sql
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/audit.sql
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/authentication.sql
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/schema-integrity.sql
 psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/person-client.sql
 psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/corporate.sql
 ```
 
-Ambas pruebas terminan con `ROLLBACK`. Las secuencias pueden avanzar aunque se reviertan las filas. Comprueban personas, clientes, registro individual, sesiones con varias empresas, autorizaciones, bloqueos, revocaciones, jerarquías y auditoría.
+Las siete pruebas terminan con `ROLLBACK`. Las secuencias pueden avanzar aunque se reviertan las filas. Comprueban índices, unicidad de cuentas y perfiles, RUC, catálogos, personas, clientes, sesiones, tokens, consulta de sucursales y puntos según el perfil de la empresa activa, bloqueos, revocaciones, jerarquías y auditoría. La [octava prueba](../security/README.md#prueba-de-permisos) requiere instalar los grupos y permisos en la base de pruebas.
 
-Para verificar la migración usa **otra base desechable con el esquema anterior de 15 tablas**, sus semillas y funciones. [migrate-corporate.sql](../tests/migrate-corporate.sql) crea datos ficticios, ejecuta la migración y comprueba las asignaciones e historial previos. Esta prueba confirma cambios en su base de destino.
-
-```powershell
-psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas_legacy -f database/tests/migrate-corporate.sql
-```
+La [comparación de planes de consulta](../tables/indexes/README.md) se ejecuta por separado en otra base desechable.

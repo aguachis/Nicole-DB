@@ -6,9 +6,10 @@ CREATE TABLE public.company_hierarchy_audit (
     actor varchar(80) NOT NULL,
     database_user name NOT NULL DEFAULT session_user,
     occurred_at timestamptz(3) NOT NULL DEFAULT clock_timestamp(),
+    CONSTRAINT ck_company_hierarchy_audit_actor
+        CHECK (actor ~ '[^[:space:]]'),
+    CONSTRAINT ck_company_hierarchy_audit_parent
+        CHECK (company_id IS DISTINCT FROM previous_parent_id AND company_id IS DISTINCT FROM new_parent_id),
     CONSTRAINT ck_company_hierarchy_audit_change
         CHECK (previous_parent_id IS DISTINCT FROM new_parent_id)
 );
-
-CREATE INDEX ix_company_hierarchy_audit_company
-    ON public.company_hierarchy_audit (company_id, occurred_at);

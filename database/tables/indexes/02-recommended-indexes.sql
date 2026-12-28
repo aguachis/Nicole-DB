@@ -1,155 +1,46 @@
-/*
-Script: 02-recommended-indexes.sql
-Objetivo:
-    Inventario canonico e idempotente de indices secundarios para relaciones,
-    jerarquia, autenticacion, pertenencia tenant y permisos efectivos.
+-- PostgreSQL 18. Ejecutar después de las 24 tablas. Las reglas UNIQUE permanecen en cada tabla.
+-- Empresas, filiales y empresas de un representante.
+CREATE INDEX IF NOT EXISTS ix_company_parent
+    ON public.company (parent_company_id) WHERE parent_company_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_company_representative
+    ON public.company (representative_id) WHERE representative_id IS NOT NULL;
 
-Notas:
-    - No cambia reglas de negocio.
-    - Ejecutar despues de crear todas las tablas core.
-*/
+-- Vinculaciones de una empresa. La clave única (user_id, company_id) cubre la dirección contraria.
+CREATE INDEX IF NOT EXISTS ix_user_company_company
+    ON public.user_company (company_id);
 
-SET NOCOUNT ON;
-GO
+-- Asignaciones consultadas en sentido inverso a sus claves únicas.
+CREATE INDEX IF NOT EXISTS ix_user_profile_profile_company_status
+    ON public.user_profile (profile_id, company_id, status);
+CREATE INDEX IF NOT EXISTS ix_profile_permission_permission
+    ON public.profile_permission (permission_id);
 
-/* Usuarios por persona y comprobacion de FK. */
-IF NOT EXISTS (
-    SELECT 1 FROM sys.indexes
-    WHERE object_id = OBJECT_ID(N'dbo.AppUser')
-      AND name = N'IX_AppUser_PersonId'
-)
-BEGIN
-    CREATE NONCLUSTERED INDEX IX_AppUser_PersonId
-    ON dbo.AppUser (PersonId)
-    INCLUDE (UserId, Email, CompanyId, Status);
-END;
-GO
+-- La sesión sin revocar ya tiene un índice único por cuenta en la definición de la tabla.
+-- Anulación de comprobantes pendientes por cuenta o finalidad.
+CREATE INDEX IF NOT EXISTS ix_account_token_pending
+    ON public.account_token (user_id, purpose) WHERE used_at IS NULL AND revoked_at IS NULL;
 
-/* Usuarios activos por empresa. */
-IF NOT EXISTS (
-    SELECT 1 FROM sys.indexes
-    WHERE object_id = OBJECT_ID(N'dbo.AppUser')
-      AND name = N'IX_AppUser_Company_Status'
-)
-BEGIN
-    CREATE NONCLUSTERED INDEX IX_AppUser_Company_Status
-    ON dbo.AppUser (CompanyId, Status)
-    INCLUDE (UserId, PersonId, Email);
-END;
-GO
+-- Documentos de una persona, incluidos los secundarios, y coincidencias entre cédula y RUC.
+CREATE INDEX IF NOT EXISTS ix_person_identification_person
+    ON public.person_identification (person_id, person_identification_id);
+CREATE INDEX IF NOT EXISTS ix_person_identification_prefix
+    ON public.person_identification (left(normalized_identification, 10), identification_type_id);
 
-/* Perfiles de un usuario por empresa y estado. */
-IF NOT EXISTS (
-    SELECT 1 FROM sys.indexes
-    WHERE object_id = OBJECT_ID(N'dbo.UserProfile')
-      AND name = N'IX_UserProfile_User_Company_Status'
-)
-BEGIN
-    CREATE NONCLUSTERED INDEX IX_UserProfile_User_Company_Status
-    ON dbo.UserProfile (UserId, CompanyId, Status)
-    INCLUDE (ProfileId);
-END;
-GO
+-- Clientes recientes de la empresa y referencias por persona y documento de facturación.
+CREATE INDEX IF NOT EXISTS ix_client_company_status_created
+    ON public.client (company_id, status, created_at DESC, client_id DESC);
+CREATE INDEX IF NOT EXISTS ix_client_person_billing
+    ON public.client (person_id, default_billing_identification_id);
 
-/* Asignaciones por perfil, empresa y estado. */
-IF NOT EXISTS (
-    SELECT 1 FROM sys.indexes
-    WHERE object_id = OBJECT_ID(N'dbo.UserProfile')
-      AND name = N'IX_UserProfile_Profile_Company_Status'
-)
-BEGIN
-    CREATE NONCLUSTERED INDEX IX_UserProfile_Profile_Company_Status
-    ON dbo.UserProfile (ProfileId, CompanyId, Status)
-    INCLUDE (UserId);
-END;
-GO
-
-/* Permisos activos de un perfil. */
-IF NOT EXISTS (
-    SELECT 1 FROM sys.indexes
-    WHERE object_id = OBJECT_ID(N'dbo.ProfilePermission')
-      AND name = N'IX_ProfilePermission_Profile_Status'
-)
-BEGIN
-    CREATE NONCLUSTERED INDEX IX_ProfilePermission_Profile_Status
-    ON dbo.ProfilePermission (ProfileId, Status)
-    INCLUDE (PermissionId);
-END;
-GO
-
-/* Catalogo de permisos por modulo y estado. */
-IF NOT EXISTS (
-    SELECT 1 FROM sys.indexes
-    WHERE object_id = OBJECT_ID(N'dbo.Permission')
-      AND name = N'IX_Permission_Module_Status'
-)
-BEGIN
-    CREATE NONCLUSTERED INDEX IX_Permission_Module_Status
-    ON dbo.Permission (ModuleCode, Status)
-    INCLUDE (PermissionId, Code, Name);
-END;
-GO
-
-/* Sucursales por empresa y estado. */
-IF NOT EXISTS (
-    SELECT 1 FROM sys.indexes
-    WHERE object_id = OBJECT_ID(N'dbo.CompanyBranch')
-      AND name = N'IX_CompanyBranch_Company_Status'
-)
-BEGIN
-    CREATE NONCLUSTERED INDEX IX_CompanyBranch_Company_Status
-    ON dbo.CompanyBranch (CompanyId, Status)
-    INCLUDE (CompanyBranchId, EstablishmentCode, BranchName);
-END;
-GO
-
-/* Puntos de emision por sucursal y estado. */
-IF NOT EXISTS (
-    SELECT 1 FROM sys.indexes
-    WHERE object_id = OBJECT_ID(N'dbo.CompanyEmissionPoint')
-      AND name = N'IX_CompanyEmissionPoint_Branch_Status'
-)
-BEGIN
-    CREATE NONCLUSTERED INDEX IX_CompanyEmissionPoint_Branch_Status
-    ON dbo.CompanyEmissionPoint (CompanyBranchId, Status)
-    INCLUDE (CompanyEmissionPointId, EmissionPointCode, Name);
-END;
-GO
-
-/* Clientes por empresa y estado. */
-IF NOT EXISTS (
-    SELECT 1 FROM sys.indexes
-    WHERE object_id = OBJECT_ID(N'dbo.Client')
-      AND name = N'IX_Client_Company_Status'
-)
-BEGIN
-    CREATE NONCLUSTERED INDEX IX_Client_Company_Status
-    ON dbo.Client (CompanyId, Status)
-    INCLUDE (PersonId, DefaultBillingIdentificationId, CreditLimit, PaymentTermDays);
-END;
-GO
-
-/* Hijos por padre. */
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.Company') AND name = N'IX_Company_ParentCompanyId')
-    CREATE NONCLUSTERED INDEX IX_Company_ParentCompanyId ON dbo.Company (ParentCompanyId) WHERE ParentCompanyId IS NOT NULL;
-GO
-
-/* Identificaciones por persona y FK. */
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.PersonIdentification') AND name = N'IX_PersonIdentification_PersonId')
-    CREATE NONCLUSTERED INDEX IX_PersonIdentification_PersonId ON dbo.PersonIdentification (PersonId);
-GO
-
-/* Referencias inversas a permisos. */
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.ProfilePermission') AND name = N'IX_ProfilePermission_PermissionId')
-    CREATE NONCLUSTERED INDEX IX_ProfilePermission_PermissionId ON dbo.ProfilePermission (PermissionId);
-GO
-
-/* Clientes por persona y FK. */
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.Client') AND name = N'IX_Client_PersonId')
-    CREATE NONCLUSTERED INDEX IX_Client_PersonId ON dbo.Client (PersonId);
-GO
-
-/* Historial de asignaciones por usuario, empresa y perfil, ordenado por fecha. */
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.UserProfileAudit') AND name = N'IX_UserProfileAudit_User_Company_Profile_OccurredAt')
-    CREATE NONCLUSTERED INDEX IX_UserProfileAudit_User_Company_Profile_OccurredAt ON dbo.UserProfileAudit (UserId, CompanyId, ProfileId, OccurredAt DESC);
-GO
+-- Historial reciente. El identificador ordena los eventos del mismo instante.
+CREATE INDEX IF NOT EXISTS ix_company_hierarchy_audit_company
+    ON public.company_hierarchy_audit (company_id, occurred_at DESC, company_hierarchy_audit_id DESC);
+CREATE INDEX IF NOT EXISTS ix_user_profile_audit_user_company
+    ON public.user_profile_audit (user_id, company_id, occurred_at DESC, user_profile_audit_id DESC);
+CREATE INDEX IF NOT EXISTS ix_profile_permission_audit_profile_company
+    ON public.profile_permission_audit (profile_id, company_id, occurred_at DESC, profile_permission_audit_id DESC);
+CREATE INDEX IF NOT EXISTS ix_user_company_audit_user_company
+    ON public.user_company_audit (user_id, company_id, occurred_at DESC, user_company_audit_id DESC);
+CREATE INDEX IF NOT EXISTS ix_user_security_audit_user
+    ON public.user_security_audit (user_id, occurred_at DESC, user_security_audit_id DESC)
+    WHERE user_id IS NOT NULL;

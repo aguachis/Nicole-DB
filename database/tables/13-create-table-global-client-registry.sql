@@ -12,8 +12,8 @@ CREATE TABLE public.person_identification (
     updated_at timestamptz(3),
     updated_by_user_id uuid,
 
-    CONSTRAINT ck_person_identification_not_blank
-        CHECK (btrim(identification) <> ''),
+    CONSTRAINT ck_person_identification_normalized
+        CHECK (normalized_identification ~ '^[A-Z0-9]+$'),
     CONSTRAINT fk_person_identification_person
         FOREIGN KEY (person_id)
         REFERENCES public.person (person_id),

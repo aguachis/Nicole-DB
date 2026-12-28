@@ -11,8 +11,6 @@ CREATE TABLE public.profile (
 
     CONSTRAINT pk_profile
         PRIMARY KEY (profile_id),
-    CONSTRAINT uq_profile_company_name
-        UNIQUE (company_id, name),
     CONSTRAINT uq_profile_profile_id_company_id
         UNIQUE (profile_id, company_id),
     CONSTRAINT fk_profile_company
@@ -21,6 +19,9 @@ CREATE TABLE public.profile (
     CONSTRAINT fk_profile_status
         FOREIGN KEY (status)
         REFERENCES public.entity_status (status_code),
-    CONSTRAINT ck_profile_name_not_blank
-        CHECK (btrim(name) <> '')
+    CONSTRAINT ck_profile_name
+        CHECK (name <> '' AND name !~ '^[[:space:]]|[[:space:]]$')
 );
+
+-- Se conserva la escritura del nombre visible y se compara sin distinguir mayúsculas.
+CREATE UNIQUE INDEX uq_profile_company_name ON public.profile (company_id, lower(name));

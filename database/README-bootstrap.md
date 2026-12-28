@@ -1,6 +1,6 @@
 # Instalación de Nicole en PostgreSQL
 
-Los [scripts individuales](tables/) crean las [17 tablas](../TABLAS_PROYECTO.md) en el esquema `public` de una base vacía. Requieren PostgreSQL 18 o posterior por el uso de `uuidv7()` y `RETURNING OLD`. La creación de la base se realiza por separado.
+Los [scripts individuales](tables/) crean las [24 tablas](../TABLAS_PROYECTO.md) en el esquema `public` de una base vacía. Requieren PostgreSQL 18 o posterior por el uso de `uuidv7()` y `RETURNING OLD`. La creación de la base se realiza por separado.
 
 ## Conexión local en Windows
 
@@ -29,19 +29,7 @@ Para listar las tablas existentes usa la conexión del propietario.
 
 Para detener la instancia al terminar, cierra las conexiones y ejecuta `& "$pgBin\pg_ctl.exe" stop -D "$pgRoot\data" -m smart`.
 
-## Actualizar una base de 15 tablas
-
-Usa esta vía una sola vez si `app_user` aún tiene `company_id` y ya están instaladas las funciones anteriores. Haz una copia de seguridad, detén las escrituras de la aplicación y ejecuta con el propietario desde la raíz del repositorio. La [migración](migrations/01-corporate-structure.sql) usa rutas relativas de psql y controla su propia transacción.
-
-```powershell
-$env:PGCLIENTENCODING = 'UTF8'
-& "$pgBin\psql.exe" -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_db -f database/migrations/01-corporate-structure.sql
-if ($LASTEXITCODE) { throw 'Falló la migración corporativa.' }
-```
-
-La migración bloquea temporalmente las tablas afectadas. Comprueba la jerarquía, copia cada relación a `user_company`, valida las claves foráneas, instala las funciones y los permisos y retira `app_user.company_id`. Conserva el estado y bloqueo globales de la cuenta, los perfiles y los eventos anteriores. Los vínculos con matrices preexistentes se conservan. El historial de jerarquía registra los cambios posteriores. Un ciclo previo o una dependencia externa que impida retirar la columna revierte la operación. Revisa también cualquier consulta de la aplicación que lea directamente la columna anterior.
-
-## Instalación en otra base vacía
+## Instalación en una base vacía
 
 Si la base aún no existe, créala con un usuario que tenga permiso `CREATEDB` y asigna como propietario un rol existente. Adapta los datos de conexión a tu servidor. Este ejemplo usa las herramientas de PostgreSQL en el `PATH`.
 
@@ -51,23 +39,26 @@ createdb -h 127.0.0.1 -p 5433 -U postgres -O nicole_owner nicole_db
 
 ### Orden de creación
 
-En pgAdmin, ejecuta los scripts de [tables/](tables/) en orden numérico, sin incluir la subcarpeta `indexes/`.
+En pgAdmin, ejecuta primero los scripts de [tables/](tables/) en orden numérico y después el archivo de índices del paso 6.
 
-1. Del `00` al `02` se crean los estados y catálogos de identidad.
-2. Del `03` al `06` se crean las personas, empresas, sucursales y puntos de emisión.
+1. Del `00` al `03` se crean los estados, tipos, provincias, cantones y personas. Ejecuta ambos archivos `02` antes de los dos archivos `03`.
+2. Del `04` al `06` se crean las empresas, sucursales y puntos de emisión.
 3. Ejecuta los dos archivos `07` en orden alfabético, primero `app_user` y luego `user_company`. Del `08` al `12` se crean perfiles, permisos, asignaciones y auditoría.
-4. Ejecuta `13` para las identificaciones, `14` para la auditoría de jerarquía y `20` para los clientes.
+4. Del `13` al `17` se crean las identificaciones y los historiales de jerarquía, seguridad, permisos y accesos por empresa.
+5. Del `18` al `20` se crean las sesiones, los tokens de cuenta de un solo uso y los clientes.
+6. Ejecuta [02-recommended-indexes.sql](tables/indexes/02-recommended-indexes.sql) para crear los 15 índices secundarios. Las 24 tablas ya incluyen los 49 índices de claves primarias y unicidad. Consulta la [guía de índices](tables/indexes/README.md) para verificar la instalación.
 
-Para crear todas las tablas en una sola transacción desde PowerShell, ejecuta este bloque en la raíz del repositorio con permiso de creación en `public`.
+Para crear las tablas y los índices en una sola transacción desde PowerShell, ejecuta este bloque en la raíz del repositorio con permiso de creación en `public`.
 
 ```powershell
 $scripts = Get-ChildItem -LiteralPath database/tables -File -Filter '*-create-table-*.sql' | Sort-Object Name
-if ($scripts.Count -ne 17) { throw 'Se esperaban 17 scripts de tablas.' }
+if ($scripts.Count -ne 24) { throw 'Se esperaban 24 scripts de tablas.' }
 $archivos = foreach ($scriptSql in $scripts) {
     '-f'
     $scriptSql.FullName
 }
-psql -X -1 -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_db @archivos
+psql -X -1 -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_db @archivos -f database/tables/indexes/02-recommended-indexes.sql
+if ($LASTEXITCODE) { throw 'Falló la instalación de tablas e índices.' }
 ```
 
 Si una tabla ya existe o falla un script, `psql` se detiene y revierte el lote.
@@ -109,14 +100,24 @@ FROM public.permission
 ORDER BY module_code, code;
 ```
 
+## Provincias y cantones de Ecuador
+
+Ejecuta [02-seed-ecuador.sql](seeds/02-seed-ecuador.sql) con la misma conexión. La carga inserta 24 provincias y 223 cantones en una transacción. Repetirla conserva los registros existentes por código.
+
+```powershell
+& "$pgBin\psql.exe" -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_db -f database/seeds/02-seed-ecuador.sql
+```
+
+La semilla usa los datos de [CONALI y el Ministerio de Gobierno del Ecuador](https://www.datosabiertos.gob.ec/dataset/organizacion-territorial-del-estado), bajo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Se contrastó el [CSV 2026 de ecuador-dpa](https://github.com/www-ec/ecuador-dpa) con el [clasificador de CONALI del 17 de julio de 2026 distribuido por geoecu](https://github.com/f-slg/geoecu/blob/main/data/dpa.rda). Se usó el código `0809` para Borbón y se ajustaron nombres, tildes y espacios. Se excluyen las parroquias y las zonas en estudio.
+
 ## Funciones de PostgreSQL
 
-Después de las dos semillas ejecuta como propietario los siete archivos SQL de [postgresql/](postgresql/) del `01` al `07`. El orden es autorización, identificaciones, personas, registro, clientes, acceso por empresa y jerarquía. Usa este bloque desde la raíz del repositorio con las variables de conexión locales.
+Después de las tres semillas ejecuta como propietario los once archivos SQL de [postgresql/](postgresql/) del `01` al `11` en una transacción. El orden es autorización, identificaciones, personas, registro, clientes, acceso por empresa, jerarquía, auditoría, tokens, inicio de sesión y sesiones. Usa este bloque desde la raíz del repositorio con las variables de conexión locales.
 
 ```powershell
 $env:PGCLIENTENCODING = 'UTF8'
 $partes = Get-ChildItem -LiteralPath database/postgresql -File -Filter '*.sql' | Sort-Object Name
-if ($partes.Count -ne 7) { throw 'Se esperaban 7 archivos de funciones.' }
+if ($partes.Count -ne 11) { throw 'Se esperaban 11 archivos de funciones.' }
 $funciones = foreach ($parte in $partes) {
     '-f'
     $parte.FullName
@@ -125,14 +126,34 @@ $funciones = foreach ($parte in $partes) {
 if ($LASTEXITCODE) { throw 'Falló la instalación de funciones.' }
 ```
 
-La operación crea el esquema interno `nicole_private`, la vista de perfiles activos, las funciones, los triggers de validación y protección del historial corporativo y un índice para buscar coincidencias entre cédula y RUC. Consulta la [guía de registro y pruebas](postgresql/README.md) antes de conectar una aplicación.
+La operación crea el esquema interno `nicole_private`, las vistas de cuentas, perfiles y sesiones activos, las funciones y los triggers de validación y auditoría. Instala el lote completo antes de registrar datos. Las funciones de acceso dependen de los [triggers del archivo 08](postgresql/08-audit.sql) para escribir los historiales.
 
-## Qué conserva esta fase
+## Permisos de conexión del backend
+
+Usa una base dedicada a Nicole. El paso de permisos retira a `PUBLIC` la conexión y los objetos temporales de esa base, así como el acceso a los objetos de `public` y `nicole_private`. Revisa primero cualquier otra conexión que dependa de esos permisos. El propietario conserva el acceso.
+
+Ejecuta [00-create-roles.sql](security/00-create-roles.sql) con un administrador con `CREATEROLE` una vez por clúster. Después, como propietario de la base y de sus objetos, aplica [01-service-grants.sql](security/01-service-grants.sql) en cada base de Nicole. Repite el segundo paso si cambia la lista de funciones autorizadas.
+
+```powershell
+& "$pgBin\psql.exe" -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U postgres -d postgres -f database/security/00-create-roles.sql
+if ($LASTEXITCODE) { throw 'Falló la creación de grupos de servicio.' }
+& "$pgBin\psql.exe" -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_db -f database/security/01-service-grants.sql
+if ($LASTEXITCODE) { throw 'Falló la configuración de permisos.' }
+```
+
+Los grupos carecen de contraseña y de inicio de sesión. La [guía de seguridad](security/README.md) explica cómo conectar cada servicio, comprobar los permisos y consultar los eventos. Las [pruebas funcionales](postgresql/README.md#pruebas) se ejecutan en una base desechable.
+
+## Reglas del esquema
+
+La [guía de autenticación](postgresql/authentication.md) detalla la verificación obligatoria del correo, el límite de intentos y la apertura de una única sesión por cuenta.
 
 - Los nombres usan minúsculas y guiones bajos. Las claves UUID se generan con `uuidv7()` y las claves numéricas autogeneradas usan `bigint GENERATED ALWAYS AS IDENTITY`.
 - Los campos de fecha y hora usan `timestamptz`. La instancia local muestra la hora de `America/Guayaquil`.
-- La identificación normalizada se calcula al guardar, convirtiendo a mayúsculas y quitando espacios, guiones y puntos. Su valor es único por tipo de identificación.
+- En `person_identification` la identificación normalizada se calcula al guardar, convirtiendo a mayúsculas y quitando espacios, guiones y puntos. Su valor es único por tipo de identificación.
+- En `company` la identificación es un RUC único de 13 dígitos. El ambiente inicial es `TEST` y también se admite `PROD`. Los valores predeterminados de moneda, zona horaria e idioma son `USD`, `America/Guayaquil` y `es`. La moneda requiere tres letras mayúsculas y el idioma dos o tres minúsculas.
+- Los códigos de establecimiento y punto de emisión se guardan sin espacios. El cantón de la sucursal es opcional. El campo `company_branch.canton_code` referencia a `canton`, donde los dos primeros dígitos del código determinan la provincia.
 - Las claves compuestas exigen una vinculación de la cuenta y un perfil de la misma empresa. La identificación de facturación debe pertenecer a la persona del cliente.
-- Las restricciones de texto usan la comparación de PostgreSQL. En esta instancia la unicidad del correo distingue mayúsculas y minúsculas.
+- Cada persona puede tener una sola cuenta global, incluso si está inactiva. El registro guarda el correo en minúsculas y sin espacios. La tabla exige ese formato y la unicidad del correo. Los nombres de perfil conservan su escritura y son únicos por empresa al comparar `lower(name)`.
+- Los códigos de identificación se escriben en mayúsculas y los permisos en minúsculas. El módulo de cada permiso debe coincidir con la parte anterior al primer punto.
 
-La protección contra cambios directos del historial de perfiles sigue pendiente. La jerarquía impide ciclos directos e indirectos. Los scripts de SQL Server, incluidos los de `triggers/` y `tables/indexes/`, quedan fuera de la instalación.
+Los cinco historiales rechazan modificaciones, borrados y vaciados. La jerarquía impide ciclos directos e indirectos. Los scripts de SQL Server de `triggers/` quedan fuera de la instalación.

@@ -6,8 +6,7 @@ CREATE TABLE public.company_branch (
     address varchar(300),
     phone varchar(50),
     email varchar(150),
-    city int,
-    province char(3),
+    canton_code varchar(4),
     status char(1) NOT NULL DEFAULT 'A',
     created_by varchar(80) NOT NULL,
     created_at timestamptz(0) NOT NULL DEFAULT statement_timestamp(),
@@ -24,6 +23,10 @@ CREATE TABLE public.company_branch (
     CONSTRAINT fk_company_branch_status
         FOREIGN KEY (status)
         REFERENCES public.entity_status (status_code),
-    CONSTRAINT ck_company_branch_establishment_code_not_blank
-        CHECK (btrim(establishment_code) <> '')
+    CONSTRAINT ck_company_branch_email
+        CHECK (email ~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'),
+    CONSTRAINT fk_company_branch_canton
+        FOREIGN KEY (canton_code) REFERENCES public.canton (canton_code),
+    CONSTRAINT ck_company_branch_establishment_code
+        CHECK (establishment_code <> '' AND establishment_code !~ '[[:space:]]')
 );

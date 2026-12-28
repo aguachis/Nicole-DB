@@ -1,3 +1,25 @@
+-- El permiso del perfil abarca todas las sucursales de la empresa elegida.
+CREATE OR REPLACE FUNCTION public.list_company_branches(
+    p_user_id uuid, p_company_id uuid, p_profile_id uuid
+) RETURNS TABLE (
+    company_branch_id uuid, establishment_code varchar, branch_name varchar,
+    company_emission_point_id uuid, emission_point_code varchar, emission_point_name varchar
+)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    PERFORM nicole_private.require_permission(p_user_id, p_company_id, p_profile_id, 'company.read');
+    RETURN QUERY
+    SELECT b.company_branch_id, b.establishment_code, b.branch_name,
+           ep.company_emission_point_id, ep.emission_point_code, ep.name
+    FROM public.company_branch b
+    LEFT JOIN public.company_emission_point ep ON ep.company_branch_id = b.company_branch_id AND ep.status = 'A'
+    WHERE b.company_id = p_company_id AND b.status = 'A'
+    ORDER BY b.establishment_code, ep.emission_point_code;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.list_company_branches FROM PUBLIC;
+
 -- El backend verifica la identidad y el consentimiento del titular antes de vincular su UUID.
 CREATE OR REPLACE FUNCTION public.assign_company_access(
     p_user_id uuid, p_company_id uuid, p_profile_id uuid,
@@ -11,7 +33,7 @@ BEGIN
     IF p_identity_confirmed IS NOT TRUE OR p_user_id = p_target_user_id THEN
         RAISE EXCEPTION 'Se requiere otra cuenta verificada' USING ERRCODE = 'N4002';
     END IF;
-    PERFORM FROM public.app_user WHERE user_id = p_target_user_id AND status = 'A' AND NOT is_blocked FOR SHARE;
+    PERFORM FROM nicole_private.active_accounts WHERE user_id = p_target_user_id FOR SHARE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Cuenta no disponible' USING ERRCODE = 'N4003';
     END IF;
@@ -38,13 +60,13 @@ BEGIN
     WHERE user_id = p_target_user_id AND company_id = p_company_id AND status = 'A';
     IF NOT FOUND THEN RETURN 'NOOP'; END IF;
 
-    WITH revoked AS (
-        UPDATE public.user_profile SET status = 'I', updated_by = p_user_id::text, updated_at = statement_timestamp()
-        WHERE user_id = p_target_user_id AND company_id = p_company_id AND status = 'A'
-        RETURNING user_id, company_id, profile_id
-    )
-    INSERT INTO public.user_profile_audit (user_id, company_id, profile_id, operation_code, actor)
-    SELECT user_id, company_id, profile_id, 'REVOKE', p_user_id::text FROM revoked;
+    -- La reactivación posterior no recupera sesiones revocadas.
+    UPDATE public.user_session SET revoked_at = greatest(created_at, statement_timestamp()),
+        revoked_by = p_user_id, revocation_code = 'SESSION_REVOKED'
+    WHERE user_id = p_target_user_id AND company_id = p_company_id AND revoked_at IS NULL;
+
+    UPDATE public.user_profile SET status = 'I', updated_by = p_user_id::text, updated_at = statement_timestamp()
+    WHERE user_id = p_target_user_id AND company_id = p_company_id AND status = 'A';
     RETURN 'REVOKE';
 END;
 $$;
@@ -69,6 +91,11 @@ BEGIN
     SET is_blocked = p_blocked, updated_by = p_user_id::text, updated_at = statement_timestamp()
     WHERE user_id = p_target_user_id AND company_id = p_company_id AND is_blocked <> p_blocked;
     IF NOT FOUND THEN RETURN 'NOOP'; END IF;
+    IF p_blocked THEN
+        UPDATE public.user_session SET revoked_at = greatest(created_at, statement_timestamp()),
+            revoked_by = p_user_id, revocation_code = 'SESSION_REVOKED'
+        WHERE user_id = p_target_user_id AND company_id = p_company_id AND revoked_at IS NULL;
+    END IF;
     RETURN CASE WHEN p_blocked THEN 'BLOCK' ELSE 'UNBLOCK' END;
 END;
 $$;

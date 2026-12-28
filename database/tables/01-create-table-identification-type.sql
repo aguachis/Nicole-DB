@@ -21,10 +21,10 @@ CREATE TABLE public.identification_type (
         UNIQUE (name),
     CONSTRAINT ck_identification_type_length
         CHECK (min_length > 0 AND max_length >= min_length AND max_length <= 20),
-    CONSTRAINT ck_identification_type_code_not_blank
-        CHECK (btrim(code) <> ''),
+    CONSTRAINT ck_identification_type_code
+        CHECK (code <> '' AND code = upper(code) AND code !~ '[[:space:]]'),
     CONSTRAINT ck_identification_type_name_not_blank
-        CHECK (btrim(name) <> ''),
+        CHECK (name ~ '[^[:space:]]'),
     CONSTRAINT ck_identification_type_applicability
         CHECK (allows_natural_person OR allows_legal_entity),
     CONSTRAINT fk_identification_type_status

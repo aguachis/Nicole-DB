@@ -15,5 +15,3 @@ CREATE TABLE public.user_company (
     CONSTRAINT fk_user_company_company FOREIGN KEY (company_id) REFERENCES public.company (company_id),
     CONSTRAINT fk_user_company_status FOREIGN KEY (status) REFERENCES public.entity_status (status_code)
 );
-
-CREATE INDEX ix_user_company_company ON public.user_company (company_id);

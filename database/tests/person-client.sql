@@ -52,6 +52,7 @@ BEGIN
         '1790000000001','Empresa A','A@example.test','fixture-hash','CEDULA','1000000001','Ana','Sol');
     SELECT * INTO STRICT b FROM public.register_company(
         '1790000001001','Empresa B','b@example.test','fixture-hash','CEDULA','1000000002','José','Díaz');
+    UPDATE public.app_user SET email_verified_at = clock_timestamp() WHERE user_id IN (a.user_id,b.user_id);
     ASSERT EXISTS (SELECT FROM public.company_branch br JOIN public.company_emission_point ep USING (company_branch_id)
         WHERE br.company_id=a.company_id AND ep.company_emission_point_id=a.company_emission_point_id
           AND br.establishment_code='001' AND ep.emission_point_code='001');

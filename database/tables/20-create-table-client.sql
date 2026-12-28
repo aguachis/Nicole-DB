@@ -23,11 +23,11 @@ CREATE TABLE public.client (
     CONSTRAINT uq_client_client_company
         UNIQUE (client_id, company_id),
     CONSTRAINT ck_client_billing_address_not_blank
-        CHECK (btrim(billing_address) <> ''),
+        CHECK (billing_address ~ '[^[:space:]]'),
     CONSTRAINT ck_client_phone_not_blank
-        CHECK (btrim(phone) <> ''),
+        CHECK (phone ~ '[^[:space:]]'),
     CONSTRAINT ck_client_email
-        CHECK (btrim(email) <> '' AND email LIKE '%_@_%._%'),
+        CHECK (email ~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'),
     CONSTRAINT ck_client_credit_limit
         CHECK (credit_limit IS NULL OR (credit_limit >= 0 AND credit_limit <> 'NaN'::numeric)),
     CONSTRAINT ck_client_payment_term_days

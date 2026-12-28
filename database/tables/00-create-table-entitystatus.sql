@@ -11,6 +11,8 @@ CREATE TABLE public.entity_status (
         PRIMARY KEY (status_code),
     CONSTRAINT uq_entity_status_status_name
         UNIQUE (status_name),
+    CONSTRAINT ck_entity_status_name
+        CHECK (status_name ~ '[^[:space:]]'),
     CONSTRAINT ck_entity_status_status_code
         CHECK (status_code = 'I' OR status_code = 'A'),
     CONSTRAINT ck_entity_status_sort_order

@@ -2,7 +2,7 @@
 
 `Company` representa a la empresa que opera el ERP. Las organizaciones compradoras se registran como `Person` de tipo `J` o `P` y se vinculan a la empresa operadora mediante [Client](client.md).
 
-Una empresa puede tener un representante legal y una empresa padre. La FK exige que el padre exista, el `CHECK` impide la autorreferencia y el trigger `TR_Company_AcyclicHierarchy` serializa los cambios de jerarquía y rechaza ciclos indirectos. La identificación y la razón social son obligatorias y no pueden quedar en blanco. [DDL de Company](../../../tables/04-create-table-company.sql) · [Trigger de jerarquía](../../../triggers/01-company-hierarchy.sql)
+Una empresa requiere una razón social y un RUC único de 13 dígitos en `company.identification`. Puede tener un representante legal y una empresa matriz. La clave foránea exige que la matriz exista, el `CHECK` impide la autorreferencia y el trigger `check_company_hierarchy` rechaza ciclos indirectos. [Tabla de empresas](../../../tables/04-create-table-company.sql) · [Jerarquía de empresas](../../../postgresql/07-company-hierarchy.sql)
 
 Las operaciones sobre clientes usan la empresa activa de la sesión. Cada empresa controla sus propios contactos, dirección de facturación y condiciones comerciales. La identidad se comparte en el [maestro global](global-tax-identity-registry.md).
 
