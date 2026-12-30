@@ -1,49 +1,18 @@
-# Alcance y entrega del proyecto de base de datos
+# Alcance y entrega de Nicole DB
 
-## Propósito
+El repositorio define la instalación inicial de Nicole en PostgreSQL 18 o posterior. La [guía de instalación](../../README-bootstrap.md) describe el proceso en una base vacía. Inventario y facturación siguen pendientes de su propio diseño físico. El [contrato de factura futura](integrations/CONTRATO_FACTURA_FUTURA_CLIENTE.md) describe las referencias al comprador.
 
-Nicole DB define el diseño, la estructura y los scripts de creación de la base de datos del ERP Nicole en Microsoft SQL Server, bajo el esquema `dbo`.
+## Orden y responsabilidades
 
-El repositorio es una fuente de definición técnica. Cada cambio debe producir scripts claros, ordenados por dependencias y documentados para que el responsable de base de datos pueda revisarlos y ejecutarlos en el entorno autorizado.
+1. El administrador prepara una base dedicada y su propietario. El propietario crea las [tablas](../../../TABLAS_PROYECTO.md) y los [índices secundarios](../../tables/indexes/README.md).
+2. El propietario carga las [semillas](../../seeds/) e instala en orden las [funciones y triggers](../../postgresql/).
+3. El administrador crea los grupos de servicio del clúster. El propietario aplica los [permisos de la base](../../security/README.md).
+4. El backend usa las [funciones autorizadas](BACKEND_DATABASE_CONTEXT.md) de cada servicio y obtiene el contexto empresarial de la sesión.
 
-## Artefactos incluidos
+## Verificación de una entrega
 
-- DDL de tablas, columnas, claves primarias, claves foráneas, `CHECK`, `DEFAULT` y reglas `UNIQUE`.
-- Índices relacionados con reglas de unicidad, claves foráneas o patrones de consulta documentados.
-- Tipos definidos por el usuario y procedimientos almacenados T-SQL.
-- Datos semilla, permisos iniciales y scripts de seguridad que correspondan al modelo.
-- Manifiestos SQLCMD, documentación de entidades, relaciones, decisiones de diseño y contratos de integración.
+Usa una base desechable independiente de `nicole_db`. Compara las tablas, columnas, índices, restricciones y funciones con el inventario. Comprueba la repetición de las semillas, la unicidad del correo y del RUC y el aislamiento de los documentos por empresa.
 
-## Límites del repositorio
+Ejecuta las [pruebas funcionales](../../postgresql/README.md#pruebas) y [de permisos](../../security/README.md#prueba-de-permisos). Deja la prueba de transacciones de sesión para el final porque confirma filas. La [comparación de planes](../../tables/indexes/README.md) requiere otra base con tablas y semillas antes de crear los índices secundarios.
 
-Este repositorio no incluye acceso a una instancia de SQL Server ni un entorno de pruebas. En consecuencia, desde aquí no se ejecutan scripts, no se prueban procedimientos almacenados y no se certifica el resultado de un despliegue.
-
-No se deben presentar revisiones de scripts como evidencia de que el DDL, los procedimientos, los índices o los permisos se ejecutaron correctamente. Cualquier validación que requiera una base de datos —incluidas la compilación T-SQL, la creación de objetos, la integridad referencial, el rendimiento, las transacciones y los permisos efectivos— debe ser realizada y registrada por el DBA en el entorno correspondiente.
-
-## Responsabilidades
-
-| Responsable | Responsabilidad |
-| --- | --- |
-| Equipo del repositorio | Mantener scripts de creación, orden de dependencias, documentación y justificación técnica de tablas, relaciones, índices y procedimientos. |
-| Responsable de base de datos (DBA) | Revisar los scripts, preparar el entorno, ejecutar el manifiesto autorizado, gestionar respaldos y permisos, y conservar las evidencias de ejecución y validación. |
-| Equipo de aplicación | Consumir únicamente los contratos y objetos que hayan sido desplegados y confirmados por el DBA. |
-
-## Criterio de entrega
-
-Una entrega de base de datos debe identificar, como mínimo:
-
-1. El objetivo funcional y las entidades afectadas.
-2. Los scripts a ejecutar y su orden de dependencias.
-3. Las tablas, relaciones, restricciones, índices, tipos, procedimientos, semillas y permisos impactados.
-4. Las precondiciones operativas que el DBA debe revisar antes de ejecutarla.
-5. Los puntos que el DBA debe validar en SQL Server y documentar como evidencia.
-
-Para instalaciones iniciales, el manifiesto vigente y sus indicaciones están en `database/`. Para cambios posteriores, el responsable de base de datos debe recibir y aprobar el conjunto de scripts correspondiente antes de su ejecución.
-
-## Fuentes de verdad
-
-- `database/tables/`, `database/tables/indexes/`, `database/seeds/`, `database/procedures/` y los demás manifiestos de `database/`: scripts de definición y creación.
-- `database/docs/db/BACKEND_DATABASE_CONTEXT.md`: índice técnico del modelo vigente para integraciones.
-- `database/docs/db/02-conventions.md`: convenciones de diseño.
-- `database/docs/db/03-new-database-working-document.md`: decisiones y bitácora técnica.
-- [Reglas funcionales de las entidades](entities/) y [contratos de integración](integrations/).
+Registra la versión de PostgreSQL, los scripts modificados, los resultados y cualquier control pendiente. El responsable del despliegue revisa el entorno de destino, sus respaldos y los permisos antes de aplicar cambios.

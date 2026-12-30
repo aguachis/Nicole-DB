@@ -2,42 +2,37 @@
 
 ## Purpose
 
-TBD
+Definir el formato de los catálogos del ERP, sus filtros y los datos que puede consultar cada servicio de PostgreSQL.
 
 ## Requirements
 
-### Requirement: Unified catalog lookup by key
-The system SHALL expose a unified catalog lookup that allows the UI to request catalog data by a stable functional key.
+### Requirement: Consulta de catálogos por ámbito
 
-#### Scenario: Request the status catalog
-- **WHEN** the client requests the catalog lookup using the key `STATUS`
-- **THEN** the system returns the catalog items that represent the canonical entity status values
+El servicio de registro MUST consultar `list_public_catalog` para `IDENTIFICATION`, `PROVINCE`, `CANTON`, `TAXPAYER_TYPE` y `TAX_REGIME`. El servicio de autenticación usa `list_session_catalog` para `STATUS` y `PERSON_TYPE` con sesión vigente y datos personales confirmados.
 
-#### Scenario: Request the identification catalog
-- **WHEN** the client requests the catalog lookup using the key `IDENTIFICATION`
-- **THEN** the system returns the catalog items that represent the available identification types
+#### Scenario: Opciones dependientes
 
-#### Scenario: Request the person type catalog
-- **WHEN** the client requests the catalog lookup using the key `PERSON_TYPE`
-- **THEN** the system returns the catalog items that represent the available person types
+- **WHEN** se solicitan cantones o regímenes tributarios
+- **THEN** se exige la provincia o el tipo de contribuyente respectivamente y se devuelven únicamente las opciones asociadas
 
-### Requirement: Active items by default
-The system SHALL return only active catalog records by default when serving lookup data for the supported keys.
+#### Scenario: Clave o filtro inválido
 
-#### Scenario: Return only active records
-- **WHEN** the client requests any supported catalog key without an explicit inactive-record override
-- **THEN** the system returns only active records from the source catalog
+- **WHEN** se solicita una clave no admitida por la función o se envía un filtro padre inválido
+- **THEN** la función devuelve `N1001`
 
-### Requirement: Normalized catalog item shape
-The system SHALL return catalog lookup results using a normalized item shape suitable for select components.
+### Requirement: Valores y códigos de catálogo
 
-#### Scenario: Receive a catalog response
-- **WHEN** the client receives lookup data for any supported key
-- **THEN** each item includes a stable value, a display label, and optional descriptive text
+Cada fila MUST exponer `value`, `label`, `status`, `description` y `code`. Por defecto se devuelven opciones activas, con la posibilidad de solicitar inactivas mediante `p_include_inactive`.
 
-### Requirement: Unsupported catalog keys are rejected
-The system SHALL reject requests for catalog keys that are not part of the supported lookup set.
+#### Scenario: Selección del tipo de identificación
 
-#### Scenario: Request an unknown key
-- **WHEN** the client requests a lookup with an unsupported key
-- **THEN** the system returns a validation or business error indicating the key is not available
+- **WHEN** se consulta `IDENTIFICATION` para el registro
+- **THEN** solo aparecen tipos de persona natural, sin `CONSUMIDOR_FINAL`
+- **AND** la cédula tiene `value` igual a `05` y `code` igual a `CEDULA`
+- **AND** la escritura usa el código funcional
+
+#### Scenario: Etiquetas y orden de presentación
+
+- **WHEN** se obtiene un catálogo
+- **THEN** la lista se ordena por etiqueta y valor, con prioridad de `sort_order` en `STATUS`
+- **AND** se conservan los ceros iniciales en las claves territoriales

@@ -2,55 +2,45 @@
 
 ## Purpose
 
-TBD
+Delimitar la relación comercial entre una empresa y una persona de esa empresa, sus documentos y sus condiciones de facturación.
 
 ## Requirements
 
-### Requirement: Client is a tenant-scoped commercial relationship
+### Requirement: Cliente y persona de la misma empresa
 
-The system SHALL model `Client` as the commercial relationship between exactly one `Company` and one global `Person`. It SHALL preserve `ClientId`, `CompanyId`, `PersonId`, `Status`, and audit data; enforce unique `(CompanyId, PersonId)` and unique `(ClientId, CompanyId)`; and keep billing address, phone, email, credit limit, and payment term on this tenant-scoped record.
+PostgreSQL MUST mantener una sola relación por par `(company_id, person_id)` en `client` y exigir que la identificación de facturación pertenezca a la misma empresa y persona.
 
-#### Scenario: Same person can be a client of two tenants
+#### Scenario: El mismo documento aparece en dos empresas
 
-- **WHEN** two companies create a client relationship for one `Person`
-- **THEN** both rows SHALL be permitted
-- **AND** a duplicate relationship for the same company and person SHALL be rejected
+- **WHEN** dos empresas registran a un cliente con el mismo documento
+- **THEN** cada una utiliza su propia ficha de persona y su propio cliente
+- **AND** una referencia al documento de la otra empresa se rechaza
 
-### Requirement: Billing identification must belong to the client person
+#### Scenario: El documento deja de ser facturable
 
-The system SHALL require a billing-eligible default billing identification for each active client and enforce, with a composite foreign key, that it belongs to the client's `PersonId`.
+- **WHEN** se desactiva un tipo de identificación o deja de admitir facturación
+- **THEN** se conserva la identificación histórica
+- **AND** seleccionar ese documento para facturar o reactivar al cliente con él falla
 
-#### Scenario: Cross-person billing identifier is rejected
+### Requirement: Contactos y condiciones locales
 
-- **WHEN** a client is assigned an identification that belongs to a different person
-- **THEN** the database SHALL reject the write through referential integrity
+El sistema MUST exigir una dirección de facturación, teléfono y correo no vacíos por cliente. El límite de crédito opcional debe ser no negativo y el plazo opcional debe estar entre 0 y 3650 días.
 
-### Requirement: Tenant contact data remains isolated
+#### Scenario: Contacto sugerido por una consulta externa
 
-The system SHALL require nonblank `BillingAddress`, `Phone`, and `Email` on the client relationship. It SHALL NOT copy a RUC tax address, phone, email, or any contact detail into another company's client record automatically.
+- **WHEN** el backend obtiene una dirección o datos de contacto
+- **THEN** el operador de la empresa confirma los datos antes de guardarlos
 
-#### Scenario: RUC tax address is only a suggestion
+#### Scenario: Edición desde otra empresa
 
-- **WHEN** a verified RUC contains a tax address and an actor creates a client
-- **THEN** the system MAY show the address as a suggestion
-- **BUT** it SHALL store it as `BillingAddress` only after an explicit tenant-scoped input
+- **WHEN** un operador con `client.update` intenta modificar un cliente de otra empresa
+- **THEN** se conservan los contactos y las condiciones comerciales originales
 
-### Requirement: Commercial values are extensible and local
+### Requirement: Integridad de las referencias
 
-The system SHALL support nullable nonnegative `CreditLimit` and nullable `PaymentTermDays` on `Client`. These values SHALL be visible and editable only within the authorized company relationship.
+El esquema MUST conservar la clave única `client (client_id, company_id)` para referencias comerciales y la clave foránea compuesta que controla el documento de facturación.
 
-#### Scenario: Tenant cannot update another tenant client
+#### Scenario: Cambio en las relaciones
 
-- **WHEN** an authorized user for Company A attempts to update a `ClientId` owned by Company B
-- **THEN** the client update SHALL be denied
-- **AND** no commercial or contact data SHALL change
-
-### Requirement: Relationship documentation remains synchronized
-
-The database-definition repository SHALL update the entity dictionary, stored-procedure contract, backend/API context, and ER diagram whenever the `Client`–`Company`–`Person` relationship, its keys, or its tenant-isolation rules change. The ER diagram SHALL show the composite contract `Client(ClientId, CompanyId)` and the billing-identification ownership relationship.
-
-#### Scenario: A relationship constraint changes
-
-- **WHEN** a change adds or modifies a key, foreign key, or cardinality involving `Client`, `Company`, `Person`, or `PersonIdentification`
-- **THEN** the versioned database definition SHALL include the corresponding documentation and ER-diagram update
-- **AND** the change SHALL identify the manual migration artifact that applies the constraint
+- **WHEN** cambia una clave o cardinalidad de clientes, personas o documentos
+- **THEN** se actualizan el diagrama, las guías de integración y las pruebas de aislamiento correspondientes

@@ -1,72 +1,22 @@
-# Convenciones de Trabajo
+# Convenciones de PostgreSQL
 
-## Estado
+## Objetos y relaciones
 
-Este documento define las convenciones objetivo. Algunas todavia no se cumplen en el modelo actual y se iran adoptando gradualmente.
+- Usa nombres descriptivos en inglés y `snake_case`. Las tablas y funciones de aplicación están en `public`. Las vistas y auxiliares internos se agrupan en `nicole_private`.
+- Mantén un script por tabla y respeta el [orden de creación](../../README-bootstrap.md#orden-de-creación). En relaciones circulares, completa la referencia cuando existan ambas tablas.
+- Conserva una clave primaria estable y declara la unicidad de las claves naturales en su ámbito. Usa claves foráneas compuestas cuando la relación deba pertenecer a la misma empresa o persona.
+- Comprueba los índices de las claves primarias y únicas. Justifica los [índices adicionales](../../tables/indexes/README.md) mediante filtros, búsquedas y planes de consulta reales.
 
-## Nombres
+## Tipos, estado y auditoría
 
-- Elegir un idioma canonico por dominio antes de hacer cambios estructurales
-- Evitar coexistencia de tablas duplicadas con nombres en ingles y espanol si representan la misma entidad
-- Usar nombres de columnas autoexplicativos
-- Evitar nombres ambiguos como `codigo`, `estado` o `descripcion` sin contexto cuando la tabla crezca
+- Usa `uuid` con `uuidv7()` para claves UUID y `bigint GENERATED ALWAYS AS IDENTITY` para identificadores numéricos autogenerados.
+- Usa `boolean` para indicadores, `numeric` con precisión y escala para importes, `bytea` para huellas binarias y `timestamptz` para instantes. Define límites de texto según el dato.
+- Conserva los ceros iniciales en códigos de ubicación y emisión. Aplica la [política de identificación](entities/identification-type.md) para documentos.
+- Los estados de vigencia referencian `entity_status`. Distingue el estado de los bloqueos, la verificación de correo y las transiciones de un proceso.
+- Para altas y cambios usa `created_at`, `created_by`, `updated_at` y `updated_by` cuando corresponda. Escribe los [historiales](../../security/README.md) en la misma transacción.
 
-## Llaves
+## Funciones y permisos
 
-- Preferir PK surrogate estables para entidades maestras
-- Mantener claves naturales como `UNIQUE` cuando representen reglas del negocio
-- Declarar FK fisicas siempre que la relacion sea real y estable
-- Evitar depender solo de convenciones de nombres para inferir relaciones
+Documenta firma, resultados, permisos, errores `SQLSTATE` y comportamiento transaccional. Califica las referencias a objetos y fija el `search_path` de las funciones `SECURITY DEFINER`. Revisa la revocación de ejecución pública y la [lista de permisos](../../security/01-service-grants.sql).
 
-## Auditoria
-
-Objetivo recomendado:
-
-- `CreatedAt`
-- `CreatedBy`
-- `UpdatedAt`
-- `UpdatedBy`
-
-Si un modulo legacy usa:
-
-- `fechaIngreso`
-- `usuarioIngreso`
-- `fechaActualizacion`
-- `usuarioActualizacion`
-
-entonces se documentara como legacy y se evaluara convergencia futura.
-
-## Estados
-
-- Definir catalogos o dominios claros para columnas de estado
-- Evitar mezclar `char(1)`, `char(6)`, `varchar(6)` y `bit` para la misma semantica
-- Documentar el significado de cada valor posible
-
-## Tipos de datos
-
-- Revisar uso de `money` caso por caso
-- Evitar `image`; preferir `varbinary(max)` o almacenamiento externo con metadatos
-- Revisar uso excesivo de `nvarchar(max)` o `varchar(max)` cuando no sea necesario
-- Homologar fechas a `datetime2` cuando el contexto lo permita
-
-## Indices
-
-- Cada indice debe responder a un patron real de consulta o una regla de unicidad
-- Evitar indices redundantes o duplicados
-- Revisar cobertura de:
-  - FK
-  - filtros frecuentes
-  - joins frecuentes
-  - busquedas por identificacion, estado, empresa y fecha
-
-## Stored Procedures
-
-- Cada SP debe tener objetivo claro: consulta, mantenimiento, anulacion, reporteria
-- Evitar SPs multiproposito excesivamente acoplados
-- Documentar:
-  - tablas afectadas
-  - parametros
-  - validaciones
-  - transacciones
-  - manejo de errores
-- Antes de crear o modificar un SP, revisar constraints e indices de las tablas involucradas
+Comprueba el perfil y la empresa de la sesión en cada operación empresarial. Prueba la acción autorizada y la denegación al retirar el permiso o cambiar de empresa. Mantén sincronizadas las guías, el diagrama, el inventario y las pruebas.

@@ -2,52 +2,39 @@
 
 ## Purpose
 
-TBD
+Proteger la resolución de identificaciones en la empresa activa y limitar la información externa utilizada durante el alta de clientes.
 
 ## Requirements
 
-### Requirement: External registries are called only by backend services
+### Requirement: Resolución local antes del alta
 
-The database SHALL not open HTTP connections or store provider credentials. It SHALL persist only a response already obtained by an authorized backend service through a controlled stored procedure.
+El sistema MUST comprobar `client.create` para el usuario, la empresa y el perfil activos antes de resolver un documento. La normalización quita espacios, guiones y puntos y convierte las letras a mayúsculas.
 
-#### Scenario: SQL resolution has no network side effect
+#### Scenario: La autorización se retiró
 
-- **WHEN** a client resolves an identification through the database interface
-- **THEN** SQL Server SHALL return eligible cached data or a cache-miss/expired result
-- **AND** it SHALL NOT call an external service
+- **WHEN** el perfil activo pierde el permiso de creación
+- **THEN** `resolve_person` deniega la consulta con `N3001` aunque otro perfil del usuario conserve ese permiso
 
-### Requirement: Verification cache has explicit validity
+#### Scenario: Un documento solo existe en otra empresa
 
-The system SHALL record provider, result, queried time, expiration time, correlation ID, and SHA-256 payload hash for every persisted verification. It SHALL treat only a successful verification with a future expiration as a valid cache hit; expired verification requires a backend refresh before it is treated as verified.
+- **WHEN** el operador autorizado busca en su empresa una cédula o RUC sin coincidencias locales
+- **THEN** la consulta devuelve cero filas y mantiene reservados los datos de las otras empresas
 
-#### Scenario: Valid cache is reused
+### Requirement: Validación según el catálogo
 
-- **WHEN** exact identification resolution finds a verified result whose expiration is in the future
-- **THEN** the system SHALL return the cached result without requesting a new provider call
-- **AND** it SHALL audit `CacheHit`
+PostgreSQL MUST validar el código de tipo, su estado, longitud, formato y compatibilidad con la persona antes de guardar un documento.
 
-#### Scenario: Expired cache is not used as current verification
+#### Scenario: Identificación inválida
 
-- **WHEN** the latest verified result has expired
-- **THEN** the system SHALL identify it as expired or require refresh
-- **AND** backend SHALL be responsible for any new provider request
+- **WHEN** el tipo es desconocido, inactivo o incompatible con los datos recibidos
+- **THEN** la operación falla sin dejar altas parciales
+- **AND** las personas jurídicas y públicas usan la regla `allows_legal_entity`
 
-### Requirement: Registry records minimize retained data
+### Requirement: Consulta externa a cargo del backend
 
-The system SHALL NOT persist spouse, parents, profession, education, sex, marital status, date or place of birth, or raw provider JSON by default. Registry access audit SHALL contain company, user, outcome, occurrence time and minimal technical correlation; it SHALL not duplicate identifier, name, address, payload, or free-text PII.
+El backend MUST limitar la consulta externa al documento solicitado cuando no hay una coincidencia local. Las funciones de PostgreSQL no hacen solicitudes de red ni almacenan credenciales o respuestas completas del proveedor.
 
-#### Scenario: Provider payload contains excluded personal fields
+#### Scenario: El proveedor no ofrece información
 
-- **WHEN** a provider response contains excluded personal fields or raw JSON
-- **THEN** the persistence procedure SHALL discard them
-- **AND** the audit and verification history SHALL retain only allowed structured data and payload hash
-
-### Requirement: Effective tenant permissions control registry and clients
-
-The system SHALL enforce effective permission and tenant membership using both `UserId` and `CompanyId` for all client/registry procedures. It SHALL define `client.read`, `client.create`, `client.update`, `client.deactivate`, and `client.verify` permissions, and deny global discovery by partial identifier or listing.
-
-#### Scenario: Unauthorized cross-tenant access is denied and audited
-
-- **WHEN** a user lacks the required permission or has no membership in the supplied company
-- **THEN** the operation SHALL be denied
-- **AND** the system SHALL write a minimal access-audit outcome without PII in clear text
+- **WHEN** el backend no obtiene datos válidos para el documento
+- **THEN** se puede continuar con captura manual sin omitir las mismas validaciones locales

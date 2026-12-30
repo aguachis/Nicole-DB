@@ -2,24 +2,24 @@
 
 ## Purpose
 
-TBD
+Definir los requisitos de identidad del comprador para la futura facturación de Nicole. La instalación actual no crea tablas de facturas.
 
 ## Requirements
 
-### Requirement: Future invoices reference clients within the same tenant
+### Requirement: Referencia de cliente por empresa
 
-When the invoice module is introduced, an invoice SHALL reference its client through the composite pair `(CompanyId, ClientId)` backed by `Client(ClientId, CompanyId)`. It SHALL not allow a client belonging to another company.
+Cuando se incorpore la facturación, cada factura MUST referenciar a un cliente de la empresa emisora mediante una clave foránea hacia `client (client_id, company_id)`.
 
-#### Scenario: Cross-tenant invoice client is rejected
+#### Scenario: Cliente ajeno a la empresa
 
-- **WHEN** an invoice for Company A is assigned a client that belongs to Company B
-- **THEN** the database SHALL reject the reference
+- **WHEN** se intenta asociar una factura de una empresa a un cliente de otra
+- **THEN** se rechaza la referencia
 
-### Requirement: Future invoices retain immutable buyer fiscal snapshots
+### Requirement: Datos de comprador inmutables al emitir
 
-When issued, an invoice SHALL persist `BuyerIdentificationType`, `BuyerIdentification`, `BuyerLegalName`, `BuyerAddress`, and `BuyerEmail` as buyer snapshots. Those values SHALL NOT be derived at read time from editable `Person`, `PersonIdentification`, `TaxRegistration`, or `Client` records, and SHALL be immutable after issuance.
+La factura MUST conservar el tipo y número de identificación, nombre legal, dirección de facturación y correo del comprador en el momento de emisión.
 
-#### Scenario: Buyer data changes after invoice issuance
+#### Scenario: Edición posterior de una ficha local
 
-- **WHEN** a tenant changes a client's address/email or the global identity legal name after an invoice is issued
-- **THEN** the invoice buyer snapshot SHALL remain unchanged
+- **WHEN** después de emitir se modifican los datos de `person`, `person_identification` o `client`
+- **THEN** los datos de comprador registrados en la factura se mantienen sin cambios

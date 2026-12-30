@@ -2,25 +2,21 @@
 
 ## Purpose
 
-TBD
+Conservar la identidad tributaria y la dirección de la empresa emisora de forma independiente de las direcciones de clientes y sucursales.
 
 ## Requirements
 
-### Requirement: Company retains issuer fiscal names and has an explicit main address
+### Requirement: Dirección de la empresa emisora
 
-The system SHALL retain `Company.Identification` as issuer RUC, `Company.BusinessName` as issuer legal name, and `Company.TradeName` as issuer trade name. It SHALL provide a nullable `Company.MainAddress` for the issuer's matrix address.
+PostgreSQL MUST conservar el RUC único en `company.identification`, la razón social en `business_name`, el nombre comercial opcional en `trade_name` y la dirección de la empresa en `main_address`.
 
-#### Scenario: No source for a matrix address exists
+#### Scenario: El borrador todavía no incluye dirección
 
-- **WHEN** a company has no verified or explicitly mapped source for a matrix address during migration
-- **THEN** `MainAddress` SHALL remain `NULL`
-- **AND** migration SHALL report the row for remediation rather than inventing an address
+- **WHEN** el administrador guarda un borrador sin dirección de la empresa
+- **THEN** la configuración queda pendiente y ninguna dirección de cliente sustituye el dato faltante
 
-### Requirement: Company address backfill is evidence based
+#### Scenario: Se completa la configuración
 
-The migration SHALL only populate `MainAddress` from a source explicitly designated as the company matrix address. It SHALL not copy a client billing address or a buyer RUC tax address into `Company.MainAddress`.
-
-#### Scenario: A client address exists but no company-matrix designation exists
-
-- **WHEN** migration finds client or person addresses but no matrix-address mapping
-- **THEN** it SHALL not use those addresses to populate the company
+- **WHEN** el operador autorizado finaliza con una dirección válida y los demás datos obligatorios
+- **THEN** se copia la dirección a la sucursal matriz en la misma transacción
+- **AND** los cambios posteriores de la dirección de empresa conservan la dirección de la sucursal

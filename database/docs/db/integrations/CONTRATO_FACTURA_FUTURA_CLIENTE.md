@@ -1,7 +1,7 @@
-# Contrato futuro: factura y cliente centralizado
+# Contrato futuro de factura y cliente
 
-Cuando exista DDL de factura, esta deberá guardar `ClientId` y `CompanyId` con una FK compuesta hacia `Client(ClientId, CompanyId)`. No se acepta una FK aislada por `ClientId`.
+La instalación de PostgreSQL todavía no incluye tablas de facturación. Cuando se implemente este módulo, la factura debe referenciar al [cliente](../entities/client.md) mediante la clave compuesta `client (client_id, company_id)`. Esto impide asignar un cliente de otra empresa.
 
-Al emitir, la factura copiará como snapshot inmutable `BuyerIdentificationType`, `BuyerIdentification`, `BuyerLegalName`, `BuyerAddress` y `BuyerEmail`. Esos valores no se recalculan si después cambian `Person`, `PersonIdentification` o `Client`.
+Al emitir, se conservarán el tipo y número de identificación del comprador, su nombre legal, la dirección confirmada en `client.billing_address` y el correo del cliente. Los cambios posteriores en `person`, `person_identification` o `client` deben preservar los valores de la factura emitida.
 
-La dirección de factura procede de `Client.BillingAddress`, confirmada en la empresa emisora.
+Consulta la [especificación de facturación futura](../../../../openspec/specs/invoice-buyer-snapshot-contract/spec.md).

@@ -22,6 +22,6 @@ Después de las semillas, instala las [funciones de PostgreSQL](database/README-
 
 La [guía de consultas y mantenimiento](database/postgresql/management.md) cubre catálogos, búsqueda de clientes, miembros, perfiles, permisos y edición de la empresa después de configurarla.
 
-## Alcance de la instalación en PostgreSQL
+## Referencias para desarrollo
 
-Los procedimientos, tipos, scripts de seguridad y triggers de SQL Server siguen fuera de esta instalación. Los contratos de SQL Server y diagramas históricos se mantienen como referencia. El [diseño de la fase 6](openspec/changes/contratos-integracion-postgresql/design.md) describe el inventario y la autorización de cada operación. Para PostgreSQL consulta los scripts de [tablas](database/tables/) y [funciones](database/postgresql/).
+Consulta el [contexto del backend](database/docs/db/BACKEND_DATABASE_CONTEXT.md), el [diagrama de relaciones](database/docs/db/database-diagram.md) y las [convenciones de PostgreSQL](database/docs/db/02-conventions.md). La [especificación de integración](openspec/specs/integracion-postgresql/spec.md) describe los escenarios de acceso y el [inventario de funciones](openspec/changes/contratos-integracion-postgresql/design.md#inventario-sql) detalla los parámetros, resultados y permisos. La [guía de entrega](database/docs/db/01-project-scope-and-delivery.md) resume las verificaciones en una base desechable.

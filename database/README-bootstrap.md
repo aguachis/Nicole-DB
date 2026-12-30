@@ -15,6 +15,8 @@ $env:PGPASSFILE = Join-Path $pgRoot 'pgpass.conf'
 & "$pgBin\pg_ctl.exe" status -D "$pgRoot\data"
 ```
 
+Para usar también los comandos `psql` y `createdb` de esta guía sin indicar la ruta completa, agrega las herramientas a la sesión actual de PowerShell con `$env:Path = "$pgBin;$env:Path"`.
+
 La instancia se inicia manualmente. Cuando esté detenida, por ejemplo tras reiniciar Windows, ejecuta lo siguiente.
 
 ```powershell
@@ -158,4 +160,4 @@ La [guía de autenticación](postgresql/authentication.md) detalla la verificaci
 - La cuenta es global. Cada `user_company` referencia su ficha local. El índice `uq_user_company_active_person` reserva la ficha a una cuenta mientras el vínculo siga activo, incluso bloqueado. El registro guarda el correo en minúsculas y sin espacios. La tabla exige ese formato y la unicidad del correo. Los nombres de perfil conservan su escritura y son únicos por empresa al comparar `lower(name)`.
 - Los códigos de identificación se escriben en mayúsculas y los permisos en minúsculas. El módulo de cada permiso debe coincidir con la parte anterior al primer punto.
 
-Los diez historiales rechazan modificaciones, borrados y vaciados. La jerarquía impide ciclos directos e indirectos. Los scripts de SQL Server de `triggers/` quedan fuera de la instalación.
+Los diez historiales rechazan modificaciones, borrados y vaciados. La jerarquía impide ciclos directos e indirectos. El [archivo 07 de funciones](postgresql/07-company-hierarchy.sql) instala el trigger `check_company_hierarchy` que valida la relación con la matriz.

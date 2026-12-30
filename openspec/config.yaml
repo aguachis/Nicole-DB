@@ -1,59 +1,45 @@
 schema: spec-driven
 
 context: |
-  Eres un experto en bases de datos SQL Server.
-  Proyecto: definicion, diseno y estructura de la base de datos del ERP Nicole con modelo multiempresa.
-  Motor y esquema objetivo: SQL Server, esquema dbo.
-  Alcance del repositorio: DDL, relaciones, restricciones, indices, tipos, procedimientos almacenados, semillas, seguridad y su documentacion. No hay acceso a una base de datos ni entorno de pruebas desde el repositorio.
-  La ejecucion, validacion en SQL Server y certificacion del despliegue corresponden exclusivamente al DBA. No afirmar que un script fue ejecutado, compilado o validado; entregar los puntos que el DBA debe comprobar.
-  Estado actual: este repositorio contiene base core, seguridad, usuarios y configuracion inicial de empresa.
-  Inventario y facturacion aun no tienen DDL definitivo; no asumir tablas no creadas.
+  Nicole DB define una instalación nueva del ERP multiempresa en PostgreSQL 18 o posterior.
+  El esquema public contiene tablas y funciones de la aplicación. nicole_private agrupa vistas y funciones internas.
+  Las instalaciones y pruebas de desarrollo usan bases desechables. Mantener intacta nicole_db.
+  Inventario y facturación todavía no tienen DDL definitivo.
 
-  Fuentes de verdad del proyecto:
-  - database/docs/db/01-project-scope-and-delivery.md
-  - database/docs/db/BACKEND_DATABASE_CONTEXT.md
+  Fuentes del proyecto:
+  - README.md y TABLAS_PROYECTO.md
+  - database/README-bootstrap.md
+  - database/tables/, database/tables/indexes/ y database/seeds/
+  - database/postgresql/ y database/security/
+  - database/tests/
+  - database/docs/db/BACKEND_DATABASE_CONTEXT.md y database/docs/db/entities/
   - database/docs/db/02-conventions.md
-  - database/docs/db/03-new-database-working-document.md
-  - database/docs/db/entities/**
-  - database/docs/db/stored-procedures/**
-  - database/docs/db/integrations/**
+  - openspec/specs/integracion-postgresql/spec.md
 
-  Modelo objetivo de seguridad:
-  - Cada AppUser pertenece a una sola Company mediante AppUser.CompanyId.
-  - Un AppUser puede tener varios perfiles, todos definidos para esa misma Company.
-  - La asignacion usuario-perfil se representa con UserProfile y debe garantizar CompanyId coincidente mediante integridad referencial.
-  - La sesion usa un perfil activo elegido entre los perfiles activos asignados al usuario.
-  - La autorizacion se basa en permisos efectivos de ese perfil en la empresa del usuario; no se combinan perfiles ni se autoriza por un nombre fijo.
-  - No existe una relacion de membresia que permita a un usuario pertenecer a varias empresas.
-  - El cambio de modelo se incorpora al bootstrap de una base nueva; no crear migraciones de datos ni scripts ALTER para bases existentes.
-
-  Entidades core:
-  - EntityStatus, IdentificationType, PersonType, Person
-  - Company, CompanyBranch, CompanyEmissionPoint
-  - AppUser, Profile, UserProfile, UserProfileAudit, Permission, ProfilePermission
+  Modelo de acceso:
+  - app_user identifica una cuenta global por correo único. user_company la vincula a una persona local por empresa.
+  - Las personas, identificaciones y relaciones con clientes pertenecen a una empresa. El RUC de la empresa operadora es único.
+  - Una cuenta puede tener varios perfiles en varias empresas y una sola sesión vigente.
+  - PERSONAL carece de empresa y perfil. COMPANY requiere un par vigente de empresa y perfil elegido por el usuario.
+  - Validar los permisos efectivos del perfil activo, sin sumar otros perfiles ni autorizar por nombre.
+  - Conservar el consentimiento por invitación y separar la aprobación de plataforma de la configuración de la empresa.
+  - Los grupos nicole_registration, nicole_auth y nicole_api ejecutan únicamente las funciones autorizadas para su servicio.
 
 rules:
   proposal:
-    - Escribir en espanol tecnico y aterrizado a SQL Server.
-    - Incluir alcance, no-alcance, impacto en tablas/SPs/indices, orden de ejecucion y puntos de revision para el DBA.
-    - Citar archivos del repo que respaldan la decision.
-    - Si hay cambios de seguridad, explicar como se validan permisos efectivos por empresa y perfil activo.
+    - Escribir en español técnico e identificar el alcance, los objetos afectados, el orden de instalación y los controles de despliegue.
+    - Citar los scripts y las pruebas pertinentes del repositorio.
+    - Detallar el efecto sobre la sesión, los permisos y el aislamiento entre empresas.
   design:
-    - Priorizar integridad referencial con FK fisicas cuando la relacion sea real y estable.
-    - Preferir PK surrogate estables y mantener claves naturales como UNIQUE cuando aplique.
-    - Estandarizar estados y auditoria (CreatedAt/CreatedBy/UpdatedAt/UpdatedBy o legacy documentado).
-    - Evitar duplicar entidades por idioma o responsabilidad.
-    - Evitar tipos no recomendados (image) y revisar uso de money y MAX sin necesidad.
-    - Homologar fechas a datetime2 cuando el contexto lo permita.
-    - Generar SQL compatible con SQL Server (T-SQL), esquema dbo y nombres explicitos.
-    - Antes de proponer cambios, revisar scripts y contexto vigente en database/docs/db/entities y database/docs/db/stored-procedures.
-    - Cada indice debe responder a un patron real de consulta, FK, join o filtro frecuente; evitar indices redundantes.
-    - En SPs, documentar objetivo, parametros, tablas afectadas, transacciones y manejo de errores.
-    - No basar autorizacion solo en nombre de perfil; validar permisos efectivos por UserId, CompanyId y ProfileId activo.
-    - Mantener CompanyId coincidente en AppUser-UserProfile-Profile y no combinar permisos de perfiles no activos en la sesion.
+    - Usar PostgreSQL 18, SQL o PL/pgSQL, nombres en snake_case y esquemas explícitos.
+    - Priorizar claves estables, claves naturales únicas y referencias compuestas para asegurar la pertenencia a la empresa.
+    - Usar uuidv7() para nuevos identificadores UUID, timestamptz para instantes y numeric para importes.
+    - Justificar cada índice por integridad o por un patrón de consulta y evitar redundancias.
+    - Documentar parámetros, retornos, transacciones, SQLSTATE y permisos de ejecución de las funciones.
+    - Mantener actualizadas las guías, el inventario, las semillas y las pruebas afectadas.
   specs:
-    - Definir escenarios verificables para integridad de empresa, asignacion, revocacion y permisos efectivos del perfil activo.
+    - Definir escenarios verificables de integridad, acceso por perfil, aislamiento empresarial y revocación cuando corresponda.
   tasks:
-    - Dividir tareas por entidad/modulo con scripts pequenos y revisables.
-    - "Incluir una lista de verificacion para el DBA: FK, unique, indices, permisos y casos de autorizacion; no ejecutar ni declarar esas verificaciones como realizadas desde el repositorio."
-    - Para inventario/facturacion, crear y aprobar DDL antes de proponer APIs o SPs finales.
+    - Dividir el trabajo por entidad o módulo con scripts revisables en orden de dependencia.
+    - Verificar el cambio en una base desechable y distinguir los resultados observados de los controles pendientes.
+    - Definir y aprobar el DDL de inventario o facturación antes de especificar sus operaciones definitivas.
