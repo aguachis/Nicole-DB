@@ -45,7 +45,7 @@ BEGIN
     BEGIN
         INSERT INTO public.profile_permission_audit (company_id, profile_id, permission_id, operation_code, actor)
         SELECT a.company_id, a.profile_id, permission_id, 'ASSIGN', 'test'
-        FROM public.permission WHERE code = 'company.access.assign';
+        FROM public.permission WHERE code = 'company.hierarchy.manage';
         RAISE EXCEPTION 'Se aceptó un permiso sin asignación';
     EXCEPTION WHEN foreign_key_violation THEN NULL;
     END;

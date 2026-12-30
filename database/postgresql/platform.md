@@ -37,6 +37,6 @@ Se exige sesión personal vigente, cuenta habilitada con datos confirmados, rol 
 
 Cada empresa nueva o adicional permanece fuera del selector, de la apertura de sesiones empresariales y de la configuración hasta contar con una fila en `company_approval`. Verificar el correo habilita la cuenta personal independientemente de esta decisión. El registro de la aprobación conserva la primera fecha, el usuario responsable y el login SQL, incluso con dos solicitudes simultáneas.
 
-El desbloqueo no modifica el estado operativo de la empresa, la verificación del correo, la sesión actual ni el acceso a otras empresas. Tampoco incorpora al superadministrador al ERP. Tras recargar las opciones, el titular verificado puede entrar con su perfil vigente y completar la [configuración inicial](company-setup.md). La gestión de documentación se reserva para otro módulo.
+El desbloqueo no modifica el estado operativo de la empresa, la verificación del correo, la sesión actual ni el acceso a otras empresas. Tampoco incorpora al superadministrador al ERP. Tras recargar las opciones, el titular verificado puede entrar con su perfil vigente y completar la [configuración inicial](company-setup.md). El superadministrador comprueba el RUC y los demás documentos con terceros fuera de Nicole. La aprobación no requiere adjuntos.
 
 Ver [prueba de plataforma](../tests/platform.sql) y [aislamiento de los servicios](../tests/security/roles.sql).

@@ -15,18 +15,18 @@ BEGIN
         AND company_id = a.company_id AND profile_id = a.profile_id AND operation_code = 'ASSIGN'
         AND database_user = session_user AND actor = a.user_id::text) = 1;
     ASSERT (SELECT count(*) FROM public.profile_permission_audit WHERE profile_id = a.profile_id
-        AND company_id = a.company_id AND operation_code = 'ASSIGN' AND actor = a.user_id::text) = 21;
+        AND company_id = a.company_id AND operation_code = 'ASSIGN' AND actor = a.user_id::text) = 23;
     ASSERT NOT EXISTS (SELECT FROM public.user_security_audit WHERE user_id = a.user_id);
 
     -- Varias filas y un UPDATE sin cambio efectivo.
     UPDATE public.profile_permission SET status = 'I', updated_by = 'admin' WHERE profile_id = a.profile_id;
     UPDATE public.profile_permission SET status = 'I', updated_by = 'otro' WHERE profile_id = a.profile_id;
     UPDATE public.profile_permission SET status = 'A', updated_by = 'admin' WHERE profile_id = a.profile_id;
-    ASSERT (SELECT count(*) FROM public.profile_permission_audit WHERE profile_id = a.profile_id) = 63;
+    ASSERT (SELECT count(*) FROM public.profile_permission_audit WHERE profile_id = a.profile_id) = 3 * 23;
     ASSERT (SELECT count(*) FROM public.profile_permission_audit WHERE profile_id = a.profile_id
-        AND operation_code = 'REVOKE' AND actor = 'admin') = 21;
+        AND operation_code = 'REVOKE' AND actor = 'admin') = 23;
     ASSERT (SELECT count(*) FROM public.profile_permission_audit WHERE profile_id = a.profile_id
-        AND operation_code = 'REACTIVATE' AND actor = 'admin') = 21;
+        AND operation_code = 'REACTIVATE' AND actor = 'admin') = 23;
 
     UPDATE public.user_company SET status = 'I', is_blocked = true, updated_by = 'admin' WHERE user_id = a.user_id;
     UPDATE public.user_company SET status = 'A', is_blocked = false, updated_by = 'admin' WHERE user_id = a.user_id;
@@ -60,9 +60,9 @@ BEGIN
         AND (actor <> 'auth' OR database_user <> session_user OR company_id IS NOT NULL));
 
     FOREACH history IN ARRAY ARRAY['person_audit', 'profile_delegation_audit', 'company_invitation_history',
-        'company_hierarchy_audit', 'user_profile_audit',
+        'company_audit', 'company_hierarchy_audit', 'user_profile_audit',
         'profile_permission_audit', 'user_company_audit', 'user_security_audit'] LOOP
-        FOREACH command IN ARRAY ARRAY['UPDATE public.%I SET actor = actor', 'DELETE FROM public.%I', 'TRUNCATE public.%I'] LOOP
+        FOREACH command IN ARRAY ARRAY['UPDATE public.%I SET occurred_at = occurred_at', 'DELETE FROM public.%I', 'TRUNCATE public.%I'] LOOP
             BEGIN
                 EXECUTE format(command, history);
                 RAISE EXCEPTION 'Se admitió % sobre %', command, history;

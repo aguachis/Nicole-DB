@@ -35,11 +35,18 @@ BEGIN
     SELECT count(*) INTO accounts FROM public.app_user;
     SELECT * INTO STRICT a FROM public.register_company('1791000000001', 'Grupo A', 'corp-a@example.test',
         'fixture-hash', 'CEDULA', '1200000001', 'Ana', 'Ruiz');
+    ASSERT NOT EXISTS (SELECT FROM public.company_approval WHERE company_id = a.company_id);
     PERFORM public.approve_company(sha256('platform-fixture'), a.company_id);
     UPDATE public.app_user SET email_verified_at = clock_timestamp() WHERE user_id = a.user_id;
     ASSERT (SELECT count(*) FROM public.list_session_profiles(a.user_id)) = 1;
     ASSERT (SELECT parent_company_id IS NULL FROM public.company WHERE company_id = a.company_id);
     SELECT * INTO STRICT b FROM public.register_company_for_user(a.user_id, '1791000001001', 'Empresa B');
+    ASSERT NOT EXISTS (SELECT FROM public.company_approval WHERE company_id = b.company_id);
+    ASSERT (SELECT count(*) = 2 AND bool_and(name = 'ADMIN' AND status = 'A')
+            FROM public.profile WHERE company_id IN (a.company_id, b.company_id));
+    ASSERT (SELECT count(*) = 2 AND bool_and(user_id = a.user_id AND status = 'A')
+            FROM public.user_profile WHERE company_id IN (a.company_id, b.company_id));
+    ASSERT NOT EXISTS (SELECT FROM public.user_platform_role WHERE user_id = a.user_id);
     PERFORM public.approve_company(sha256('platform-fixture'), b.company_id);
     SELECT * INTO STRICT c FROM public.register_company_for_user(a.user_id, '1791000002001', 'Empresa C');
     PERFORM public.approve_company(sha256('platform-fixture'), c.company_id);
@@ -83,9 +90,12 @@ BEGIN
           "taxpayer_type_id":"S","tax_regime_code":"GENERAL","is_accounting_required":false,
           "is_special_taxpayer":false,"is_withholding_agent":false,"is_qualified_artisan":false}');
     PERFORM pg_temp.login_as(a.user_id, b.company_id, b.profile_id);
+    ASSERT public.has_effective_permission(a.user_id, b.company_id, b.profile_id, 'company.access.assign');
+    ASSERT public.has_effective_permission(a.user_id, b.company_id, b.profile_id, 'company.access.revoke');
+    ASSERT NOT public.has_effective_permission(a.user_id, b.company_id, b.profile_id, 'company.hierarchy.read');
     BEGIN
         PERFORM public.set_company_parent(a.user_id, b.company_id, b.profile_id, a.company_id, a.profile_id);
-        RAISE EXCEPTION 'ADMIN recibió permisos corporativos automáticamente';
+        RAISE EXCEPTION 'ADMIN recibió permisos de jerarquía automáticamente';
     EXCEPTION WHEN SQLSTATE 'N3001' THEN NULL;
     END;
     BEGIN
@@ -100,7 +110,7 @@ BEGIN
     SELECT pr.profile_id, pm.permission_id, 'test'
     FROM public.profile pr CROSS JOIN public.permission pm
     WHERE pr.profile_id IN (a.profile_id, b.profile_id, c.profile_id)
-      AND pm.code IN ('company.access.assign','company.access.revoke','company.hierarchy.read','company.hierarchy.manage');
+      AND pm.code IN ('company.hierarchy.read','company.hierarchy.manage');
     BEGIN
         PERFORM public.set_company_parent(a.user_id, b.company_id, b.profile_id, outsider.company_id, outsider.profile_id);
         RAISE EXCEPTION 'Se vinculó una matriz sin permiso';
@@ -162,11 +172,12 @@ BEGIN
     RETURNING profile_id INTO second_profile;
     INSERT INTO public.profile_permission (profile_id, permission_id, created_by)
     SELECT reader, permission_id, 'test' FROM public.permission WHERE code IN ('client.read','company.read');
-    -- Configurar delegaciones explícitas (los perfiles nuevos inician sin delegaciones).
+    -- Configurar delegaciones en la sesión de la empresa B.
+    PERFORM pg_temp.login_as(a.user_id, b.company_id, b.profile_id);
     ASSERT public.set_profile_delegation(a.user_id, b.company_id, b.profile_id, b.profile_id, reader, true) = 'ASSIGN';
     ASSERT public.set_profile_delegation(a.user_id, b.company_id, b.profile_id, b.profile_id, second_profile, true) = 'ASSIGN';
 
-    -- Sin permiso company.access.assign/delegación no se puede invitar ni asignar.
+    -- El permiso de acceso local no sustituye a la delegación.
     BEGIN
         PERFORM public.create_company_invitation(outsider.user_id, outsider.company_id, outsider.profile_id,
             outsider.profile_id, 'x@example.test', 'CEDULA', '1200000098', 'No', 'Perm', sha256('out-inv'));

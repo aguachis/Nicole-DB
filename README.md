@@ -1,12 +1,12 @@
 # Nicole DB
 
-La instalación en **PostgreSQL 18 o posterior** crea las [32 tablas de Nicole](TABLAS_PROYECTO.md) en `public`. Después de crear las tablas, carga los [22 registros de catálogos](database/seeds/00-seed-base-catalogs.sql), los [23 permisos del ERP](database/seeds/01-seed-base-permissions.sql) y las [24 provincias y 223 cantones de Ecuador](database/seeds/02-seed-ecuador.sql). La semilla de permisos también incluye el rol `SUPERADMIN` y sus dos permisos de plataforma.
+La instalación en **PostgreSQL 18 o posterior** crea las [39 tablas de Nicole](TABLAS_PROYECTO.md) en `public`. Después de crear las tablas, carga los [22 registros de catálogos](database/seeds/00-seed-base-catalogs.sql), los [25 permisos del ERP](database/seeds/01-seed-base-permissions.sql) y las [24 provincias y 223 cantones de Ecuador](database/seeds/02-seed-ecuador.sql). La semilla de permisos también incluye el rol `SUPERADMIN` y sus dos permisos de plataforma.
 
 ## Instalación
 
 Sigue la [guía de instalación](database/README-bootstrap.md) para crear las tablas y sus [índices secundarios](database/tables/indexes/02-recommended-indexes.sql), cargar los datos iniciales e instalar las funciones en una base vacía. La [guía de índices](database/tables/indexes/README.md) explica qué consultas cubren y cómo medirlas.
 
-Antes de conectar el backend, configura los [grupos de registro, autenticación y API](database/README-bootstrap.md#permisos-de-conexión-del-backend). La [guía de seguridad](database/security/README.md) describe los permisos de cada servicio y los seis historiales de auditoría.
+Configura los [grupos de PostgreSQL](database/README-bootstrap.md#permisos-de-conexión-del-backend) para registro, autenticación y operaciones de empresa y plataforma. La [guía de seguridad](database/security/README.md) describe los permisos de cada grupo y los diez historiales de auditoría.
 
 ## Empresas y cuentas
 
@@ -20,6 +20,8 @@ Cada empresa administra sus personas e identificaciones. Un documento puede repe
 
 Después de las semillas, instala las [funciones de PostgreSQL](database/README-bootstrap.md#funciones-de-postgresql). La [guía de registro](database/postgresql/README.md) explica cómo crear una empresa con su administrador, buscar o registrar una persona, añadir un documento y gestionar sus clientes por empresa.
 
+La [guía de consultas y mantenimiento](database/postgresql/management.md) cubre catálogos, búsqueda de clientes, miembros, perfiles, permisos y edición de la empresa después de configurarla.
+
 ## Alcance de la instalación en PostgreSQL
 
-Los procedimientos, tipos, scripts de seguridad y triggers de SQL Server siguen fuera de esta instalación. Los contratos de SQL Server y diagramas históricos se mantienen como referencia. El [diseño de la fase 6](openspec/changes/contratos-integracion-postgresql/design.md) distingue el SQL vigente de los flujos pendientes. Para PostgreSQL consulta los scripts de [tablas](database/tables/) y [funciones](database/postgresql/).
+Los procedimientos, tipos, scripts de seguridad y triggers de SQL Server siguen fuera de esta instalación. Los contratos de SQL Server y diagramas históricos se mantienen como referencia. El [diseño de la fase 6](openspec/changes/contratos-integracion-postgresql/design.md) describe el inventario y la autorización de cada operación. Para PostgreSQL consulta los scripts de [tablas](database/tables/) y [funciones](database/postgresql/).

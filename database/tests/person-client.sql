@@ -65,7 +65,7 @@ BEGIN
     ASSERT EXISTS (SELECT FROM public.company_branch br JOIN public.company_emission_point ep USING (company_branch_id)
         WHERE br.company_id=a.company_id AND ep.company_emission_point_id=a.company_emission_point_id
           AND br.establishment_code='001' AND ep.emission_point_code='001');
-    ASSERT (SELECT count(*) FROM public.profile_permission WHERE profile_id=a.profile_id) = 21;
+    ASSERT (SELECT count(*) FROM public.profile_permission WHERE profile_id=a.profile_id) = 23;
     PERFORM public.complete_company_setup(up.user_id, up.company_id, up.profile_id,
         '{"main_address":"Centro","branch_phone":"01","province_code":"01","canton_code":"0101",
           "taxpayer_type_id":"S","tax_regime_code":"GENERAL","is_accounting_required":false,

@@ -26,12 +26,12 @@ BEGIN
         RAISE EXCEPTION 'Perfil no disponible en esta empresa' USING ERRCODE = 'N4003';
     END IF;
 
-    -- Impide ampliar facultades otorgando delegación hacia un perfil con permisos que el actor no posee.
+    -- Ambos perfiles pertenecen a la empresa autorizada. Comparar solo los permisos
+    -- efectivos en la etapa actual, incluso si company.setup sigue asignado.
     IF p_enabled AND EXISTS (
-        SELECT FROM public.profile_permission pp
-        JOIN public.permission pm USING (permission_id)
-        WHERE pp.profile_id = p_target_profile_id AND pp.status = 'A' AND pm.status = 'A'
-          AND NOT public.has_effective_permission(p_user_id, p_company_id, p_profile_id, pm.code)
+        SELECT code FROM nicole_private.active_profile_permissions WHERE profile_id = p_target_profile_id
+        EXCEPT
+        SELECT code FROM nicole_private.active_profile_permissions WHERE profile_id = p_profile_id
     ) THEN
         RAISE EXCEPTION 'No puede delegar permisos que su perfil activo no posee' USING ERRCODE = 'N3001';
     END IF;

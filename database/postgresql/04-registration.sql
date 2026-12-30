@@ -123,6 +123,7 @@ DECLARE
     -- Lista explícita para que nuevos permisos del catálogo no se concedan por accidente.
     admin_codes constant text[] := ARRAY[
         'company.read', 'company.update', 'company.setup',
+        'company.access.assign', 'company.access.revoke',
         'user.read', 'user.create', 'user.update', 'user.deactivate',
         'profile.read', 'profile.create', 'profile.update', 'profile.assign', 'profile.revoke',
         'profile.delegation.manage',

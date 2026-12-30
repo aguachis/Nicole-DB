@@ -17,9 +17,7 @@ Consulta las guías de OWASP sobre [autenticación](https://cheatsheetseries.owa
 
 Usa `nicole_registration` para el [registro propio](README.md#1-crear-la-primera-empresa-y-su-administrador) y para [registrar otra empresa](corporate.md#registro-y-sesión) con el `user_id` de una sesión vigente. El registro propio recibe RUC, razón social, correo, hash de contraseña, tipo y número de identificación, nombre y apellido. Devuelve los UUID de la empresa, matriz, punto de emisión, persona, cuenta y perfil. La segunda alta conserva la cuenta, su contraseña y la sesión actual. También se admite desde `PERSONAL` sin perfiles. Ambas altas esperan el [desbloqueo de la empresa](platform.md) antes de ofrecer el perfil en el selector.
 
-En la ruta pública propuesta, responder `202 REQUEST_ACCEPTED` de forma uniforme ante altas y coincidencias. El backend debe resolver los conflictos de correo, RUC e identidad por un canal privado. Confirmar el correo acredita el buzón. La comprobación de representación y las invitaciones siguen pendientes de integración.
-
-Tras `register_company` o `create_user`, solicita el enlace con el correo de la cuenta y la huella de un token nuevo. La empresa y sus asignaciones ya existen. Confirmar el correo por sí solo deja la empresa nueva bloqueada.
+La verificación del correo acredita el buzón y conserva el bloqueo inicial de la empresa. Una cuenta nueva creada por `register_company` o `accept_company_invitation` requiere verificación. La huella del enlace de invitación es distinta de la de verificación. Para una cuenta existente, la aceptación requiere además la sesión del destinatario y mantiene su contraseña. Ver [invitaciones y consentimiento](corporate.md#vincular-una-cuenta-existente).
 
 ```sql
 SELECT public.request_email_verification($1, $2);
@@ -86,7 +84,7 @@ Para `nicole_api` usa exclusivamente los UUID validados de `COMPANY`. PostgreSQL
 
 ## 5. Confirmar datos de la cuenta
 
-El registro propio inicia `must_update` en `false`. Una cuenta creada por otro operador comienza en `true`. La vinculación de una cuenta existente conserva su estado. Con el pendiente solo se permiten consulta y confirmación de datos propios, gestión de contraseña y cierre. Tiene prioridad sobre la configuración empresarial.
+El registro propio inicia `must_update` en `false`. Una cuenta nueva creada al aceptar una invitación comienza en `true`. La vinculación de una cuenta existente conserva su estado. Con el pendiente solo se permiten consulta y confirmación de datos propios, gestión de contraseña y cierre. Tiene prioridad sobre la configuración empresarial.
 
 ```sql
 SELECT public.confirm_account_data($1);

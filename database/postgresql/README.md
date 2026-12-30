@@ -6,6 +6,8 @@ La cuenta `app_user` conserva sus nombres de acceso y correo único. Cada `user_
 
 Antes de usar las funciones, sigue el [orden de instalación](../README-bootstrap.md#funciones-de-postgresql). Los ejemplos usan parámetros posicionales del controlador PostgreSQL. La [prueba ejecutable](../tests/person-client.sql) muestra llamadas con datos ficticios.
 
+Consulta la [guía de catálogos y mantenimiento](management.md) para listar y consultar clientes, miembros, perfiles y permisos, administrar perfiles y actualizar la empresa configurada.
+
 ## 1. Crear la primera empresa y su administrador
 
 ```sql
@@ -19,11 +21,11 @@ SELECT * FROM public.register_company(
 
 El backend calcula el hash antes de llamar a la función. El parámetro `$1` es el RUC de la empresa. Tras quitar espacios, puntos y guiones deben quedar 13 dígitos. Se conserva cualquier cero inicial y se exige unicidad. La validación comprueba el formato, sin consultar al SRI ni calcular el dígito verificador. Los parámetros `$5` y `$6` identifican a la persona natural que será representante y administradora. Los códigos de la matriz y del punto de emisión son `001` por defecto.
 
-La función devuelve `company_id`, `company_branch_id`, `company_emission_point_id`, `person_id`, `user_id` y `profile_id`. El perfil inicial `ADMIN` recibe únicamente los permisos activos de la lista de 19 códigos, incluido [`company.setup`](company-setup.md). La asignación al usuario se registra en `user_profile_audit`. Si falta un código, se repite el correo o falla una escritura, PostgreSQL revierte el registro completo.
+La función devuelve `company_id`, `company_branch_id`, `company_emission_point_id`, `person_id`, `user_id` y `profile_id`. El perfil inicial `ADMIN` recibe únicamente los permisos activos de la lista de 23 códigos, incluido [`company.setup`](company-setup.md). La asignación al usuario se registra en `user_profile_audit`. Si falta un código, se repite el correo o falla una escritura, PostgreSQL revierte el registro completo.
 
-Toda empresa recién registrada queda bloqueada hasta su [aprobación en Nicole](platform.md). Antes del primer acceso el usuario debe confirmar el correo con el enlace de [verificación](authentication.md). El correo es el único identificador de inicio de sesión. El alta lo convierte a minúsculas y recorta espacios externos. Cada persona local puede tener como máximo una cuenta vinculada activamente. El bloqueo temporal conserva esa reserva. Para crear otra empresa del mismo titular usa `register_company_for_user`. Para dar acceso a una empresa existente usa `assign_company_access` con la identidad verificada y los permisos correspondientes. Consulta la [guía de acceso y jerarquía](corporate.md).
+Toda empresa recién registrada queda bloqueada hasta su [aprobación en Nicole](platform.md). Antes del primer acceso el usuario debe confirmar el correo con el enlace de [verificación](authentication.md). El correo es el único identificador de inicio de sesión. El alta lo convierte a minúsculas y recorta espacios externos. Cada persona local puede tener como máximo una cuenta vinculada activamente. El bloqueo temporal conserva esa reserva. Para crear otra empresa del mismo titular usa `register_company_for_user`.
 
-Para crear una cuenta nueva llama a [`public.create_user`](04-registration.sql) con los tres identificadores de sesión, el perfil que recibirá el usuario, correo, hash, tipo y número de documento, primer nombre y apellido. El segundo nombre es opcional. Requiere `user.create` y `profile.assign`. Registro, usuarios y clientes comparten [`nicole_private.resolve_or_create_person`](03-person.sql). Un documento existente en esa empresa reutiliza la persona sin sobrescribir su nombre. Los nombres de la cuenta se guardan por separado. El alta directa actual es interna y queda pendiente su integración con invitaciones.
+Para incorporar o reincorporar a otra persona, usa [invitaciones por enlace de correo](corporate.md#vincular-una-cuenta-existente). Un miembro activo y sin bloqueo puede recibir otro perfil, incluido `ADMIN`, mediante `assign_user_profile`. La delegación debe ser explícita. Compartir `ADMIN` conserva al representante legal.
 
 ## 2. Resolver la identidad antes de registrar al cliente
 
@@ -112,7 +114,7 @@ Se conservan los errores nativos de PostgreSQL. Ante `23505`, el controlador pue
 
 ## Pruebas
 
-Prepara una base desechable con las tablas, los [índices secundarios](../tables/indexes/02-recommended-indexes.sql), las semillas y los trece archivos de funciones. Con el propietario ejecuta desde la raíz del repositorio los siguientes comandos, adaptando la conexión a tu base de pruebas.
+Prepara una base desechable con las tablas, los [índices secundarios](../tables/indexes/02-recommended-indexes.sql), las semillas y los dieciocho archivos de funciones. Con el propietario ejecuta desde la raíz del repositorio los siguientes comandos, adaptando la conexión a tu base de pruebas.
 
 ```powershell
 psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/indexes.sql
@@ -121,12 +123,14 @@ psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_prueba
 psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/authentication.sql
 psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/company-setup.sql
 psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/platform.sql
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/invitations.sql
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/management.sql
 psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/schema-integrity.sql
 psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/person-client.sql
 psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_pruebas -f database/tests/corporate.sql
 ```
 
-Las nueve pruebas terminan con `ROLLBACK`. Las secuencias pueden avanzar aunque se reviertan las filas. Comprueban índices, unicidad de cuentas y perfiles, RUC, catálogos, borradores y finalización por empresa, personas, clientes, sesiones, tokens, consulta de sucursales y puntos según el perfil de la empresa activa, bloqueos, revocaciones, jerarquías y auditoría. La [prueba de roles](../security/README.md#prueba-de-permisos) requiere instalar los grupos y permisos en la base de pruebas.
+Las once pruebas terminan con `ROLLBACK`. Las secuencias pueden avanzar aunque se reviertan las filas. Comprueban índices, unicidad de cuentas y perfiles, RUC, catálogos, borradores y finalización por empresa, personas, paginación de clientes, consultas de miembros, protección de ADMIN, permisos, cambio de representante, sesiones, tokens, consulta de sucursales y puntos según el perfil de la empresa activa, delegaciones, invitaciones, bloqueos, revocaciones, jerarquías y auditoría. La [prueba de roles](../security/README.md#prueba-de-permisos) requiere instalar los grupos y permisos en la base de pruebas.
 
 La [prueba de transacciones de sesión](../tests/security/session-transactions.sql) es adicional y **deja datos confirmados**. Ejecútala al final en una base desechable recién instalada, sin empresas ni cuentas. Usa dos terminales de `psql` del propietario conectadas a esa misma base.
 

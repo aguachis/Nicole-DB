@@ -359,8 +359,9 @@ BEGIN
           "taxpayer_type_id":"S","tax_regime_code":"GENERAL","is_accounting_required":false,
           "is_special_taxpayer":false,"is_withholding_agent":false,"is_qualified_artisan":false}');
     UPDATE public.user_session SET company_id = b.company_id, profile_id = b.profile_id WHERE user_id = a.user_id;
-    INSERT INTO public.profile_permission (profile_id, permission_id, created_by)
-    SELECT other_user.profile_id, permission_id, 'test' FROM public.permission WHERE code = 'company.access.assign';
+    -- Con delegación válida, la asignación directa aún exige un vínculo activo.
+    ASSERT public.set_profile_delegation(other_user.user_id, other_user.company_id, other_user.profile_id,
+                                        other_user.profile_id, other_user.profile_id, true) = 'ASSIGN';
     UPDATE public.app_user SET locked_until = statement_timestamp() + interval '1 hour' WHERE user_id = a.user_id;
     ASSERT NOT EXISTS (SELECT FROM public.list_session_profiles(a.user_id));
     ASSERT NOT public.has_effective_permission(a.user_id, b.company_id, b.profile_id, 'client.read');
@@ -373,7 +374,7 @@ BEGIN
         PERFORM public.assign_user_profile(other_user.user_id, other_user.company_id, other_user.profile_id,
                                            a.user_id, other_user.profile_id);
         RAISE EXCEPTION 'Se asignó un perfil sin vínculo activo';
-    EXCEPTION WHEN SQLSTATE 'N3001' OR SQLSTATE 'N4003' THEN NULL;
+    EXCEPTION WHEN SQLSTATE 'N4003' THEN NULL;
     END;
     UPDATE public.app_user SET locked_until = statement_timestamp() - interval '1 second' WHERE user_id = a.user_id;
     ASSERT (SELECT count(*) FROM public.list_session_profiles(a.user_id)) = 2;

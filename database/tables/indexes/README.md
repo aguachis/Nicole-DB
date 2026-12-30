@@ -1,6 +1,6 @@
 # Índices de Nicole en PostgreSQL
 
-La [instalación inicial](../../README-bootstrap.md#orden-de-creación) crea 74 índices en `public`. Las tablas definen 32 claves primarias, 25 restricciones únicas y cinco índices únicos para la cuenta activa por persona y empresa, la sucursal matriz por empresa, el nombre del perfil por empresa, la identificación principal por persona y la única sesión sin revocar de una cuenta. [02-recommended-indexes.sql](02-recommended-indexes.sql) reúne los 12 índices secundarios. Ejecútalo después de las tablas y antes de cargar las semillas.
+La [instalación inicial](../../README-bootstrap.md#orden-de-creación) crea 92 índices en `public`. De ellos, 72 respaldan claves primarias y unicidad. Incluyen los índices únicos para la cuenta activa por persona y empresa, la matriz por empresa, el nombre de perfil, la identificación principal, la sesión sin revocar y la invitación pendiente por persona local. [02-recommended-indexes.sql](02-recommended-indexes.sql) reúne los 20 índices secundarios. Ejecútalo después de las tablas y antes de las semillas.
 
 ## Consultas cubiertas
 
@@ -13,7 +13,10 @@ La [instalación inicial](../../README-bootstrap.md#orden-de-creación) crea 74 
 | Documentos de una persona y coincidencias cédula/RUC | `person_identification (company_id, left(normalized_identification, 10), identification_type_id)` limita la comparación a la empresa activa. |
 | Clientes por empresa y estado | `client (company_id, status, created_at DESC, client_id DESC)` para una página ordenada del más reciente al más antiguo. |
 | Referencias de facturación | Las claves únicas de `client (company_id, person_id)` y `person_identification (company_id, person_id, person_identification_id)` cubren la búsqueda por ficha y el listado de documentos. |
-| Historiales | Cinco índices por empresa, cuenta, cuenta y empresa, o perfil y empresa, según el historial. Ordenan por fecha e identificador descendentes para desempatar. Los eventos de seguridad anónimos quedan fuera del índice por usuario. |
+| Delegaciones | `profile_delegation (company_id, target_profile_id)` permite localizar los perfiles que pueden asignar el destino. |
+| Invitaciones | Las consultas por correo y vencimiento se limitan a las pendientes. El índice por empresa, estado, vencimiento e identificador ordena la consulta administrativa. |
+| Notificaciones | `user_notification (user_id, created_at DESC)` para avisos sin leer. |
+| Historiales | Nueve índices de historial por empresa, persona, cuenta, perfil, delegación o invitación. Incluyen `company_audit (company_id, occurred_at DESC, company_audit_id DESC)`. Ordenan por fecha e identificador descendentes. Los eventos anónimos quedan fuera del índice de seguridad por usuario. |
 
 El índice único parcial `uq_user_session_unrevoked` de [user_session](../18-create-table-user-session.sql) impide dos filas sin revocar para el mismo `user_id`, incluso en empresas distintas. También sirve para encontrar la sesión que se va a cerrar. La apertura revoca la fila anterior aunque ya haya caducado.
 
@@ -35,7 +38,7 @@ Usa otra base desechable vacía, por ejemplo `nicole_planes`. Ejecuta solo los p
 psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_planes -f database/tests/performance/index-plans.sql
 ```
 
-[El ensayo](../../tests/performance/index-plans.sql) crea datos ficticios, ejecuta `ANALYZE` y mide [19 consultas](../../tests/performance/queries.sql) dos veces con `EXPLAIN (ANALYZE, BUFFERS)`. La primera pasada usa los 62 índices de claves y unicidad. La segunda conserva las mismas filas y añade los 12 secundarios. El ensayo termina con `ROLLBACK`. Las secuencias pueden avanzar.
+[El ensayo](../../tests/performance/index-plans.sql) crea datos ficticios, ejecuta `ANALYZE` y mide [19 consultas](../../tests/performance/queries.sql) dos veces con `EXPLAIN (ANALYZE, BUFFERS)`. La primera pasada usa los 71 índices de claves y unicidad. La segunda conserva las mismas filas y añade los 19 secundarios. El ensayo termina con `ROLLBACK`. Las secuencias pueden avanzar.
 
 ### Resultados de referencia en PostgreSQL 18.7
 

@@ -198,6 +198,10 @@ BEFORE UPDATE OR DELETE OR TRUNCATE ON public.person_audit
 FOR EACH STATEMENT EXECUTE FUNCTION nicole_private.protect_audit();
 
 CREATE OR REPLACE TRIGGER protect_audit
+BEFORE UPDATE OR DELETE OR TRUNCATE ON public.company_audit
+FOR EACH STATEMENT EXECUTE FUNCTION nicole_private.protect_audit();
+
+CREATE OR REPLACE TRIGGER protect_audit
 BEFORE UPDATE OR DELETE OR TRUNCATE ON public.profile_delegation_audit
 FOR EACH STATEMENT EXECUTE FUNCTION nicole_private.protect_audit();
 

@@ -6,9 +6,9 @@ Sigue el [orden de instalación](../README-bootstrap.md#permisos-de-conexión-de
 
 | Grupo de PostgreSQL | Funciones disponibles |
 | --- | --- |
-| `nicole_registration` | `register_company` y `register_company_for_user`. La segunda requiere que el servicio autentique al titular. |
-| `nicole_auth` | Las 15 funciones de [autenticación](../postgresql/authentication.md) para gestionar credenciales, perfiles, sesiones, contexto, confirmación de datos, verificación de correo, cambio y recuperación de contraseña. |
-| `nicole_api` | Las 20 funciones de [plataforma](../postgresql/platform.md), configuración inicial, validación, autorización, personas, clientes, usuarios, acceso por empresa y jerarquía de la [lista de permisos](01-service-grants.sql). |
+| `nicole_registration` | `register_company`, `register_company_for_user` y [list_public_catalog](../postgresql/management.md). La segunda exige una cuenta habilitada y verificada. |
+| `nicole_auth` | Las 21 funciones de [autenticación](../postgresql/authentication.md) para gestionar credenciales, perfiles, sesiones, contexto, confirmación de datos, verificación de correo, cambio y recuperación de contraseña, invitaciones personales, notificaciones y catálogos de sesión. |
+| `nicole_api` | Las 39 funciones de [plataforma](../postgresql/platform.md), configuración inicial, validación, autorización, personas, clientes, usuarios, delegaciones, [perfiles, permisos y edición de empresa](../postgresql/management.md), invitaciones, acceso por empresa y jerarquía de la [lista de permisos](01-service-grants.sql). |
 
 Los tres grupos reciben `CONNECT`, `USAGE` en el esquema `public` y `EXECUTE` en las funciones indicadas. Carecen de permisos sobre tablas, secuencias, vistas privadas y funciones internas. El script retira a `PUBLIC` los [permisos predeterminados de PostgreSQL](https://www.postgresql.org/docs/18/ddl-priv.html) de conexión y tablas temporales en esta base dedicada. También retira la ejecución pública de futuras funciones creadas por el propietario en la base.
 
@@ -34,17 +34,21 @@ Los [triggers del archivo 08](../postgresql/08-audit.sql) registran cada cambio 
 | Historial | Qué registra |
 | --- | --- |
 | `company_approval` | Primer desbloqueo por empresa, cuenta del [superadministrador](../postgresql/platform.md), fecha y login de PostgreSQL. |
+| `company_audit` | Valores anteriores y nuevos de los campos modificados tras el cierre de [configuración](../postgresql/18-company.sql), incluido el cambio de representante. |
 | `company_hierarchy_audit` | Matriz anterior y nueva de cada [cambio de jerarquía](../postgresql/07-company-hierarchy.sql). |
 | `user_company_audit` | Vinculación, revocación, reactivación, bloqueo y desbloqueo en una empresa. Estado y bloqueo pueden generar dos eventos en una sola actualización. |
 | `user_profile_audit` | Asignación, revocación y reactivación de cada perfil de usuario. |
 | `profile_permission_audit` | Asignación, revocación y reactivación de cada permiso, incluida la carga inicial del perfil `ADMIN`. La empresa se obtiene del perfil. |
 | `user_security_audit` | Cambios de cuenta, recuperación, cierres, revocaciones y transiciones. Empresa y perfil quedan nulos para el ámbito personal. |
+| `person_audit` | Datos anteriores y nuevos de cada corrección de una persona local. |
+| `profile_delegation_audit` | Cambios de la matriz de delegaciones entre perfiles de la empresa. |
+| `company_invitation_history` | Oferta, reenvío, cambio de perfil, aceptación, rechazo, cancelación o vencimiento de la invitación. |
 
-En las tres tablas de asignaciones, un alta activa genera `ASSIGN`. Una fila dada de alta inactiva o modificada a inactiva registra `REVOKE`. La vuelta a activa registra `REACTIVATE`. Repetir el mismo estado conserva el historial. Usa el estado para dar de baja una asignación, pues las claves foráneas del historial conservan su referencia.
+En las tablas de asignaciones y delegaciones, un alta activa genera `ASSIGN`. Una fila dada de alta inactiva o modificada a inactiva registra `REVOKE`. La vuelta a activa registra `REACTIVATE`. Repetir el mismo estado conserva el historial. Usa el estado para dar de baja una asignación, pues las claves foráneas del historial conservan su referencia.
 
 El campo `database_user` identifica el login de PostgreSQL que abrió la conexión. `actor` identifica al responsable de la operación. Al escribir como propietario, especifica `created_by` en las altas y actualiza `updated_by` en cada cambio con un UUID o identificador de servicio para evitar reutilizar un responsable anterior. Si falta el valor o está en blanco, se usa el login SQL. Mantén correos, contraseñas, tokens y huellas fuera de los identificadores de auditoría, según las [recomendaciones de registro de OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude).
 
-Los seis historiales rechazan `UPDATE`, `DELETE` y `TRUNCATE` con el código `N4003`, incluso si la sentencia afecta a cero filas. Los grupos de servicio tampoco pueden insertar eventos directamente. El propietario y los superusuarios conservan capacidad administrativa sobre los objetos y los triggers.
+Los diez historiales rechazan `UPDATE`, `DELETE` y `TRUNCATE` con el código `N4003`, incluso si la sentencia afecta a cero filas. Los grupos de servicio tampoco pueden insertar eventos directamente. El propietario y los superusuarios conservan capacidad administrativa sobre los objetos y los triggers.
 
 ### Contrato para autenticación
 
@@ -79,4 +83,4 @@ Instala la base completa y ambos scripts de seguridad en un entorno desechable. 
 psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U postgres -d nicole_pruebas -f database/tests/security/roles.sql
 ```
 
-La prueba verifica los permisos efectivos, ejecuta funciones con cada grupo e intenta operaciones prohibidas. Finaliza con `ROLLBACK`, incluido el rol de control. Ejecútala junto con las [nueve pruebas del propietario](../postgresql/README.md#pruebas).
+La prueba verifica los permisos efectivos, ejecuta funciones con cada grupo e intenta operaciones prohibidas. Finaliza con `ROLLBACK`, incluido el rol de control. Ejecútala junto con las [once pruebas del propietario](../postgresql/README.md#pruebas).

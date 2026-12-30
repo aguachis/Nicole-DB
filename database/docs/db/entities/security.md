@@ -17,9 +17,10 @@ La tabla [user_session](../../../tables/18-create-table-user-session.sql) admite
 
 ## Asignación y auditoría
 
+- El representante legal es el único `ADMIN` inicial. Tras la aprobación y configuración se puede [asignar ese perfil](../../../postgresql/corporate.md#vincular-una-cuenta-existente) a otros usuarios de la empresa mediante delegación explícita. Las [funciones de perfiles](../../../postgresql/17-profiles.sql) mantienen protegidos su nombre, estado y permisos.
 - `user_profile` conserva una fila por usuario y perfil. Asignar un perfil crea la fila (`ASSIGN`) o reactiva la existente (`REACTIVATE`). Revocar una asignación la deja inactiva (`REVOKE`). Repetir una operación sin cambios devuelve `NOOP` y no genera un evento.
 - La revocación de acceso a una empresa desactiva todos los perfiles de la cuenta en esa empresa. El bloqueo temporal conserva las asignaciones.
 - [user_profile_audit](../../../tables/12-create-table-user-profile-audit.sql) guarda la empresa, usuario, perfil, actor, login de PostgreSQL y fecha de cada cambio efectivo en la misma transacción.
-- Los [triggers de auditoría](../../../postgresql/08-audit.sql) registran también las altas y cambios de permisos y accesos por empresa, así como los eventos de cuenta, sesiones y recuperación. Los seis historiales, incluido el corporativo, rechazan `UPDATE`, `DELETE` y `TRUNCATE`. Los [grupos de servicio](../../../security/README.md) carecen de acceso directo a las tablas.
+- Los [triggers de auditoría](../../../postgresql/08-audit.sql) registran también las altas y cambios de permisos y accesos por empresa, así como los eventos de cuenta, sesiones y recuperación. Los diez historiales, incluido el corporativo, rechazan `UPDATE`, `DELETE` y `TRUNCATE`. Los [grupos de servicio](../../../security/README.md) carecen de acceso directo a las tablas.
 
 La [guía de PostgreSQL](../../../postgresql/README.md) describe las operaciones disponibles y sus pruebas.

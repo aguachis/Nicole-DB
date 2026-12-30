@@ -1,4 +1,4 @@
--- Solo para una base dedicada a Nicole, después de 00-create-roles.sql y 14-invitations.sql.
+-- Solo para una base dedicada a Nicole, después de 00-create-roles.sql y 18-company.sql.
 -- Ejecutar como propietario de la base y de los objetos, sin CREATEROLE.
 BEGIN;
 SET LOCAL search_path = pg_catalog, pg_temp;
@@ -36,7 +36,7 @@ ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON ROUTINES FROM PUBLIC;
 
 -- Las funciones de Nicole no tienen sobrecargas. Si se añade una, exigir la firma explícita.
 GRANT EXECUTE ON FUNCTION
-    public.register_company, public.register_company_for_user
+    public.register_company, public.register_company_for_user, public.list_public_catalog
 TO nicole_registration;
 
 GRANT EXECUTE ON FUNCTION
@@ -46,7 +46,7 @@ GRANT EXECUTE ON FUNCTION
     public.request_password_reset, public.reset_password, public.change_password,
     public.request_email_verification, public.verify_email,
     public.list_my_invitations, public.accept_company_invitation, public.reject_company_invitation,
-    public.list_my_notifications, public.mark_notification_read
+    public.list_my_notifications, public.mark_notification_read, public.list_session_catalog
 TO nicole_auth;
 
 GRANT EXECUTE ON FUNCTION
@@ -61,6 +61,10 @@ GRANT EXECUTE ON FUNCTION
     public.set_profile_delegation, public.list_profile_delegations,
     public.assign_user_profile, public.revoke_user_profile,
     public.create_company_invitation, public.resend_company_invitation,
-    public.cancel_company_invitation, public.list_company_invitations
+    public.cancel_company_invitation, public.list_company_invitations,
+    public.list_clients, public.get_client, public.list_company_members, public.get_company_member,
+    public.list_profiles, public.get_profile, public.list_permissions,
+    public.create_profile, public.update_profile, public.set_profile_permission,
+    public.get_company, public.update_company
 TO nicole_api;
 COMMIT;

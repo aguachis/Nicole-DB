@@ -1,6 +1,6 @@
 # Instalación de Nicole en PostgreSQL
 
-Los [scripts individuales](tables/) crean las [33 tablas](../TABLAS_PROYECTO.md) en el esquema `public` de una base vacía. Requieren PostgreSQL 18 o posterior por el uso de `uuidv7()` y `RETURNING OLD`. La creación de la base se realiza por separado.
+Los [scripts individuales](tables/) crean las [39 tablas](../TABLAS_PROYECTO.md) en el esquema `public` de una base vacía. Requieren PostgreSQL 18 o posterior por el uso de `uuidv7()` y `RETURNING OLD`. La creación de la base se realiza por separado.
 
 ## Conexión local en Windows
 
@@ -45,14 +45,14 @@ En pgAdmin, ejecuta primero los scripts de [tables/](tables/) en orden numérico
 2. Del `04` al `06` se crean las empresas, sucursales y puntos de emisión. El script `04` completa la FK de `person.company_id` al existir ambas tablas. El representante se enlaza a una ficha de esa misma empresa.
 3. Ejecuta los dos archivos `07` en orden alfabético, primero `app_user` y luego `user_company`. Del `08` al `12` se crean perfiles, permisos, asignaciones y auditoría.
 4. Del `13` al `17` se crean las identificaciones y los historiales de jerarquía, seguridad, permisos y accesos por empresa.
-5. Del `18` al `20` se crean las sesiones, los tokens de cuenta de un solo uso y los clientes. Del `21` al `24` se crean los catálogos y asignaciones de plataforma, la aprobación de empresa y la auditoría local de personas (`person_audit`).
-6. Ejecuta [02-recommended-indexes.sql](tables/indexes/02-recommended-indexes.sql) para crear los 13 índices secundarios. Las 33 tablas ya incluyen los 63 índices de claves primarias y unicidad. Consulta la [guía de índices](tables/indexes/README.md) para verificar la instalación.
+5. Del `18` al `20` se crean las sesiones, los tokens de cuenta de un solo uso y los clientes. Del `21` al `24` se crean los catálogos y asignaciones de plataforma, la aprobación de empresa y la auditoría local de personas (`person_audit`). Del `25` al `29` se crean las delegaciones, invitaciones, sus historiales y las notificaciones. El archivo `30` crea [company_audit](tables/30-create-table-company-audit.sql) para los cambios posteriores a la configuración.
+6. Ejecuta [02-recommended-indexes.sql](tables/indexes/02-recommended-indexes.sql) para crear los 20 índices secundarios. Las 39 tablas ya incluyen los 72 índices de claves primarias y unicidad. Consulta la [guía de índices](tables/indexes/README.md) para verificar la instalación.
 
 Para crear las tablas y los índices en una sola transacción desde PowerShell, ejecuta este bloque en la raíz del repositorio con permiso de creación en `public`.
 
 ```powershell
 $scripts = Get-ChildItem -LiteralPath database/tables -File -Filter '*-create-table-*.sql' | Sort-Object Name
-if ($scripts.Count -ne 33) { throw 'Se esperaban 33 scripts de tablas.' }
+if ($scripts.Count -ne 39) { throw 'Se esperaban 39 scripts de tablas.' }
 $archivos = foreach ($scriptSql in $scripts) {
     '-f'
     $scriptSql.FullName
@@ -88,12 +88,12 @@ La semilla inserta los códigos faltantes en `public.permission` en una transacc
 | --- | ---: | --- |
 | `company` | 7 | `read`, `setup`, `update`, `access.assign`, `access.revoke`, `hierarchy.read`, `hierarchy.manage` |
 | `user` | 4 | `read`, `create`, `update`, `deactivate` |
-| `profile` | 5 | `read`, `create`, `update`, `assign`, `revoke` |
+| `profile` | 6 | `read`, `create`, `update`, `assign`, `revoke`, `delegation.manage` |
 | `permission` | 2 | `read`, `assign` |
 | `person` | 1 | `update` |
 | `client` | 5 | `read`, `create`, `update`, `deactivate`, `reactivate` |
 
-La semilla deja 24 permisos del ERP sin asignar a perfiles. En el catálogo de plataforma vincula los dos permisos de listado y aprobación a `SUPERADMIN`. Ninguna cuenta recibe ese rol automáticamente. Ver [aprovisionamiento](postgresql/platform.md). Los perfiles existentes conservan sus permisos. El registro asigna a `ADMIN` `company.setup`, `person.update` y los códigos activos de los 18 originales. Los cuatro corporativos requieren asignación explícita según la [guía de acceso](postgresql/corporate.md). Puedes revisar el catálogo desde pgAdmin.
+La semilla contiene 25 permisos del ERP y vincula los dos permisos de plataforma a `SUPERADMIN`. Ninguna cuenta recibe ese rol automáticamente. El registro de cada empresa crea un perfil `ADMIN` y le asigna los códigos activos de su lista de 23 permisos, incluidos `company.setup`, `profile.delegation.manage`, `company.access.assign` y `company.access.revoke`. Los dos permisos de jerarquía requieren [asignación expresa](postgresql/corporate.md#habilitar-gestión-corporativa). Repetir la semilla conserva los perfiles existentes.
 
 ```sql
 SELECT module_code, code, name, status
@@ -113,12 +113,12 @@ La semilla usa los datos de [CONALI y el Ministerio de Gobierno del Ecuador](htt
 
 ## Funciones de PostgreSQL
 
-Después de las tres semillas ejecuta como propietario los trece archivos SQL de [postgresql/](postgresql/) del `01` al `13` en una transacción. El orden es autorización, identificaciones, personas, registro, clientes, acceso por empresa, jerarquía, auditoría, tokens, inicio de sesión, sesiones, [configuración de empresa](postgresql/company-setup.md) y [administración de plataforma](postgresql/platform.md). Usa este bloque desde la raíz del repositorio con las variables de conexión locales.
+Después de las tres semillas ejecuta como propietario los dieciocho archivos SQL de [postgresql/](postgresql/) del `01` al `18` en una transacción. El orden es autorización, identificaciones, personas, registro, clientes, acceso por empresa, jerarquía, auditoría, tokens, inicio de sesión, sesiones, [configuración de empresa](postgresql/company-setup.md), [administración de plataforma](postgresql/platform.md), [delegaciones e invitaciones](postgresql/14-invitations.sql), [catálogos](postgresql/15-catalogs.sql), [consultas](postgresql/16-queries.sql), [perfiles y permisos](postgresql/17-profiles.sql) y [empresa](postgresql/18-company.sql). Usa este bloque desde la raíz del repositorio con las variables de conexión locales.
 
 ```powershell
 $env:PGCLIENTENCODING = 'UTF8'
 $partes = Get-ChildItem -LiteralPath database/postgresql -File -Filter '*.sql' | Sort-Object Name
-if ($partes.Count -ne 13) { throw 'Se esperaban 13 archivos de funciones.' }
+if ($partes.Count -ne 18) { throw 'Se esperaban 18 archivos de funciones.' }
 $funciones = foreach ($parte in $partes) {
     '-f'
     $parte.FullName
@@ -127,7 +127,7 @@ $funciones = foreach ($parte in $partes) {
 if ($LASTEXITCODE) { throw 'Falló la instalación de funciones.' }
 ```
 
-La operación crea el esquema interno `nicole_private`, las vistas de cuentas, perfiles, permisos y sesiones, las funciones y los triggers de validación y auditoría. Instala el lote completo antes de registrar datos. Las funciones de acceso dependen de los [triggers del archivo 08](postgresql/08-audit.sql) para escribir los historiales. La instalación deja 33 tablas, 303 columnas, 76 índices, 24 triggers de aplicación y 38 funciones de servicio (2 de registro, 15 de autenticación y 21 de API).
+La operación crea el esquema interno `nicole_private`, las vistas de cuentas, perfiles, permisos y sesiones, las funciones y los triggers de validación y auditoría. Instala el lote completo antes de registrar datos. Las funciones de acceso dependen de los [triggers del archivo 08](postgresql/08-audit.sql) para escribir los historiales. La instalación deja 39 tablas, 365 columnas, 92 índices, 29 triggers de aplicación y 63 funciones autorizadas para los grupos de PostgreSQL (3 de registro, 21 de autenticación y 39 de plataforma y ERP).
 
 ## Permisos de conexión del backend
 
@@ -158,4 +158,4 @@ La [guía de autenticación](postgresql/authentication.md) detalla la verificaci
 - La cuenta es global. Cada `user_company` referencia su ficha local. El índice `uq_user_company_active_person` reserva la ficha a una cuenta mientras el vínculo siga activo, incluso bloqueado. El registro guarda el correo en minúsculas y sin espacios. La tabla exige ese formato y la unicidad del correo. Los nombres de perfil conservan su escritura y son únicos por empresa al comparar `lower(name)`.
 - Los códigos de identificación se escriben en mayúsculas y los permisos en minúsculas. El módulo de cada permiso debe coincidir con la parte anterior al primer punto.
 
-Los siete historiales rechazan modificaciones, borrados y vaciados. La jerarquía impide ciclos directos e indirectos. Los scripts de SQL Server de `triggers/` quedan fuera de la instalación.
+Los diez historiales rechazan modificaciones, borrados y vaciados. La jerarquía impide ciclos directos e indirectos. Los scripts de SQL Server de `triggers/` quedan fuera de la instalación.

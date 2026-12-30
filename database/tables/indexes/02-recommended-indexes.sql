@@ -41,6 +41,8 @@ CREATE INDEX IF NOT EXISTS ix_client_company_status_created
 -- Historial reciente. El identificador ordena los eventos del mismo instante.
 CREATE INDEX IF NOT EXISTS ix_person_audit_company_person
     ON public.person_audit (company_id, person_id, occurred_at DESC, person_audit_id DESC);
+CREATE INDEX IF NOT EXISTS ix_company_audit_company
+    ON public.company_audit (company_id, occurred_at DESC, company_audit_id DESC);
 CREATE INDEX IF NOT EXISTS ix_company_hierarchy_audit_company
     ON public.company_hierarchy_audit (company_id, occurred_at DESC, company_hierarchy_audit_id DESC);
 CREATE INDEX IF NOT EXISTS ix_user_profile_audit_user_company

@@ -12,6 +12,14 @@ BEGIN
         AND pg_get_expr(i.indpred, i.indrelid, true) = 'revoked_at IS NULL'
     ) THEN RAISE EXCEPTION 'Falta la unicidad de sesión por usuario'; END IF;
 
+    IF NOT EXISTS (
+        SELECT FROM pg_index i WHERE i.indexrelid = to_regclass('public.uq_company_invitation_pending')
+        AND i.indrelid = 'public.company_invitation'::regclass AND i.indisunique AND i.indisvalid AND i.indisready
+        AND i.indnkeyatts = 2 AND pg_get_indexdef(i.indexrelid, 1, true) = 'company_id'
+        AND pg_get_indexdef(i.indexrelid, 2, true) = 'person_id'
+        AND pg_get_expr(i.indpred, i.indrelid, true) = 'status::text = ''PENDING''::text'
+    ) THEN RAISE EXCEPTION 'Falta la unicidad de invitación pendiente por empresa y persona'; END IF;
+
     WITH expected(table_name, index_name, keys, predicate) AS (VALUES
         ('company', 'ix_company_parent',
          'parent_company_id', 'parent_company_id IS NOT NULL'),
@@ -24,7 +32,7 @@ BEGIN
         ('profile_delegation', 'ix_profile_delegation_target',
          'company_id, target_profile_id', NULL),
         ('company_invitation', 'ix_company_invitation_email_pending',
-         'email, expires_at', '(status)::text = ''PENDING''::text'),
+         'email, expires_at', 'status::text = ''PENDING''::text'),
         ('company_invitation', 'ix_company_invitation_company_status',
          'company_id, status, expires_at DESC, company_invitation_id DESC', NULL),
         ('company_invitation_history', 'ix_company_invitation_history_invitation',
@@ -39,6 +47,8 @@ BEGIN
          'company_id, status, created_at DESC, client_id DESC', NULL),
         ('person_audit', 'ix_person_audit_company_person',
          'company_id, person_id, occurred_at DESC, person_audit_id DESC', NULL),
+        ('company_audit', 'ix_company_audit_company',
+         'company_id, occurred_at DESC, company_audit_id DESC', NULL),
         ('company_hierarchy_audit', 'ix_company_hierarchy_audit_company',
          'company_id, occurred_at DESC, company_hierarchy_audit_id DESC', NULL),
         ('user_profile_audit', 'ix_user_profile_audit_user_company',

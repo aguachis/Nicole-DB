@@ -50,13 +50,13 @@ BEGIN
             AND has_function_privilege(service, p.oid, 'EXECUTE')
         );
         allowed := CASE service
-            WHEN 'nicole_registration' THEN ARRAY['register_company', 'register_company_for_user']
+            WHEN 'nicole_registration' THEN ARRAY['register_company', 'register_company_for_user','list_public_catalog']
             WHEN 'nicole_auth' THEN ARRAY['get_login_credentials', 'finish_login', 'list_session_profiles',
                 'get_session_context', 'get_session_credentials', 'switch_session', 'confirm_account_data',
                 'open_session', 'validate_session', 'logout_session', 'request_password_reset', 'reset_password',
                 'change_password', 'request_email_verification', 'verify_email',
                 'list_my_invitations', 'accept_company_invitation', 'reject_company_invitation',
-                'list_my_notifications', 'mark_notification_read']
+                'list_my_notifications', 'mark_notification_read', 'list_session_catalog']
             WHEN 'nicole_api' THEN ARRAY['has_effective_permission', 'validate_identification',
                 'list_registered_companies', 'approve_company',
                 'get_company_setup', 'save_company_setup', 'complete_company_setup',
@@ -67,7 +67,10 @@ BEGIN
                 'set_profile_delegation', 'list_profile_delegations',
                 'assign_user_profile', 'revoke_user_profile',
                 'create_company_invitation', 'resend_company_invitation',
-                'cancel_company_invitation', 'list_company_invitations']
+                'cancel_company_invitation', 'list_company_invitations',
+                'list_clients', 'get_client', 'list_company_members', 'get_company_member',
+                'list_profiles', 'get_profile', 'list_permissions',
+                'create_profile', 'update_profile', 'set_profile_permission', 'get_company', 'update_company']
         END;
         ASSERT (SELECT count(*) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
             AND has_function_privilege(service, p.oid, 'EXECUTE')) = cardinality(allowed);
@@ -99,6 +102,7 @@ BEGIN
 
     SELECT count(*) INTO initial_failures FROM public.user_security_audit WHERE user_id IS NULL;
     SET LOCAL ROLE nicole_registration;
+    ASSERT EXISTS (SELECT FROM public.list_public_catalog('IDENTIFICATION') WHERE code = 'CEDULA');
     SELECT * INTO STRICT a FROM public.register_company(
         '0994000000001', 'Roles', 'roles@example.test', 'fixture-hash', 'CEDULA', '1200000094', 'Eva', 'Sol');
     SET CONSTRAINTS company_requires_main_branch IMMEDIATE;
@@ -118,6 +122,7 @@ BEGIN
     ASSERT (SELECT company_id FROM public.list_session_profiles(a.user_id)) = a.company_id;
     ASSERT EXISTS (SELECT FROM public.open_session(selection, a.company_id, a.profile_id, session_key));
     ASSERT (SELECT user_id FROM public.validate_session(session_key)) = a.user_id;
+    ASSERT EXISTS (SELECT FROM public.list_session_catalog(session_key, 'PERSON_TYPE'));
     ASSERT (SELECT session_scope = 'COMPANY' AND display_name = 'Eva Sol' AND requires_setup
             FROM public.get_session_context(session_key));
     ASSERT (SELECT user_id = a.user_id AND credential_version = credentials.credential_version
@@ -134,6 +139,11 @@ BEGIN
           "is_special_taxpayer":false,"is_withholding_agent":false,"is_qualified_artisan":false}') = 'COMPLETED';
     ASSERT NOT public.has_effective_permission(a.user_id, a.company_id, a.profile_id, 'company.setup');
     ASSERT public.has_effective_permission(a.user_id, a.company_id, a.profile_id, 'company.read');
+    ASSERT public.get_company(a.user_id,a.company_id,a.profile_id)->>'trade_name' = 'Roles';
+    ASSERT public.update_company(a.user_id,a.company_id,a.profile_id,'{"trade_name":"Roles 2"}') = 'UPDATE';
+    ASSERT public.set_profile_permission(a.user_id,a.company_id,a.profile_id,
+        public.create_profile(a.user_id,a.company_id,a.profile_id,'Ventas'), 'client.read', true) = 'ASSIGN';
+    ASSERT (SELECT count(*) FROM public.list_profiles(a.user_id,a.company_id,a.profile_id)) = 2;
     ASSERT (SELECT person_id FROM public.resolve_person(a.user_id,a.company_id,a.profile_id,'CEDULA','1200000094'))=a.person_id;
     ASSERT (SELECT company_branch_id FROM public.list_company_branches(a.user_id, a.company_id, a.profile_id) WHERE is_main)
         = a.company_branch_id;
@@ -162,7 +172,7 @@ BEGIN
     ASSERT public.logout_session(personal_key);
     RESET ROLE;
     ASSERT (SELECT count(*) FROM public.user_security_audit WHERE user_id IS NULL) = initial_failures + 1;
-    ASSERT (SELECT count(*) FROM public.profile_permission_audit WHERE profile_id = a.profile_id) = 21;
+    ASSERT (SELECT count(*) FROM public.profile_permission_audit WHERE profile_id = a.profile_id) = 23;
 END;
 $test$;
 ROLLBACK;

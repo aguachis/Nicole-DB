@@ -1,44 +1,45 @@
 ## ADDED Requirements
 
-### Requirement: Identidad de la cuenta y separación de servicios
+### Requirement: Identidad de la cuenta y permisos de PostgreSQL
 
-El backend MUST usar una conexión del grupo autorizado para cada operación y derivar la identidad del actor desde la autenticación o la sesión validada. La contraseña solo se compara en el backend.
+PostgreSQL MUST separar los permisos de ejecución de los roles `nicole_registration`, `nicole_auth` y `nicole_api`, mantener un correo normalizado único por cuenta y validar las operaciones empresariales con el perfil efectivo de la empresa activa.
 
 #### Scenario: Alta de la primera cuenta de una persona
-- **WHEN** una persona nueva registra su propia empresa con tipo y número de identificación, nombres, apellidos, correo, contraseña, RUC y razón social
-- **THEN** el servicio de registro recibe el hash de contraseña y obtiene los identificadores del alta atómica
-- **AND** el servicio de autenticación solicita la verificación del correo una vez confirmada el alta
-- **AND** la cuenta permanece sin acceso operativo hasta la verificación
-- **AND** el titular figura inicialmente como representante y administrador, con `must_update = false` y sin cambio de contraseña exigido por el alta
+- **WHEN** el representante legal registra una empresa mediante `register_company` con identificación, nombres, apellidos, correo, hash de contraseña, RUC y razón social
+- **THEN** la empresa, persona, cuenta, matriz, punto de emisión, vínculo, perfil y asignación se crean en una transacción
+- **AND** `company.representative_id` referencia la ficha local del titular, que recibe la única asignación del único perfil creado, `ADMIN`
+- **AND** la cuenta comienza con `must_update = false`, sin cambio obligatorio de contraseña y con el correo pendiente de verificación
+- **AND** la empresa queda sin aprobación ni configuración finalizada y el alta no asigna `SUPERADMIN`
 
 #### Scenario: Cuentas independientes con correos diferentes
-- **WHEN** otra empresa invita a un correo libre y el destinatario verifica su correo, confirma el vínculo y acepta
+- **WHEN** se acepta una invitación válida mediante el enlace enviado a un correo libre y la nueva cuenta verifica su correo
 - **THEN** se admite otro `user_id` con contraseña propia y la ficha de la empresa que invita
-- **AND** cada cuenta mantiene su verificación, bloqueo, recuperación, sesión, invitaciones y selector independientes
+- **AND** cada cuenta mantiene su verificación, bloqueo, recuperación, sesión, invitaciones y perfiles independientes
 - **AND** entrar en la otra cuenta exige autenticarse con ella
 
 #### Scenario: Una misma cuenta en varias empresas
 - **WHEN** una cuenta verificada acepta invitaciones válidas de dos empresas distintas
 - **THEN** se utiliza el mismo `user_id` con dos vínculos `user_company` con `person_id` distintos y los perfiles autorizados en cada una
-- **AND** el selector de esa cuenta no muestra empresas ni perfiles asignados exclusivamente a otra cuenta del mismo titular
+- **AND** `list_session_profiles` excluye los perfiles y empresas de otras cuentas del mismo titular
 
 #### Scenario: Segunda vinculación local
 - **WHEN** la misma persona ya tiene un vínculo activo en la empresa e intentan incorporarla con otra cuenta, incluso sin perfiles o durante un bloqueo local
 - **THEN** se impide el segundo vínculo y se conserva la cuenta vinculada
 - **AND** dos aceptaciones concurrentes tampoco pueden dejar dos cuentas activas para la misma persona y empresa
 
-#### Scenario: El formulario aporta datos internos
-- **WHEN** el navegador intenta determinar el usuario actor, la versión de credenciales, el resultado de la comparación o la confirmación de identidad
-- **THEN** esos valores no se usan como evidencia de autenticación ni autorización
+#### Scenario: Aislamiento de roles de PostgreSQL
+- **WHEN** se aplican los permisos de ejecución sobre la instalación completa
+- **THEN** cada rol solo puede ejecutar las funciones autorizadas para su grupo
+- **AND** ninguno de los tres roles accede directamente a tablas, secuencias ni funciones privadas
 
-### Requirement: Registro y resolución privada de coincidencias
+### Requirement: Registro y unicidad de cuentas y empresas
 
-Nicole MUST mantener una persona por documento dentro de cada empresa y una sola empresa operadora por RUC en Nicole. El correo de acceso normalizado es único en la plataforma. Cada ficha admite como máximo una cuenta vinculada activamente en su empresa. El registro público evita revelar la existencia de personas, correos, cuentas y empresas.
+PostgreSQL MUST mantener una persona por documento dentro de cada empresa y una sola empresa operadora por RUC en Nicole. Cada ficha admite como máximo una cuenta vinculada activamente en su empresa.
 
 #### Scenario: Alta propia de alguien que ya es cliente en otra empresa
 - **WHEN** un titular registra una nueva empresa con un documento que otra empresa tiene registrado como cliente
 - **THEN** se crea una ficha en la nueva empresa con otro `person_id` sin consultar, revelar ni modificar la del cliente
-- **AND** el titular no obtiene acceso a la empresa anterior y la coincidencia no activa `must_update` ni impone videollamada
+- **AND** el titular no obtiene acceso a la empresa anterior y la coincidencia no activa `must_update`
 
 #### Scenario: Aislamiento de la misma identificación
 - **WHEN** dos empresas registran el mismo tipo y valor normalizado, incluso simultáneamente
@@ -52,46 +53,34 @@ Nicole MUST mantener una persona por documento dentro de cada empresa y una sola
 - **AND** no quedan altas parciales ni se expone la ficha ajena
 
 #### Scenario: Correo de una cuenta existente
-- **WHEN** el titular intenta registrarse de nuevo desde la entrada pública
-- **THEN** se envían instrucciones al correo registrado para autenticarse y continuar
+- **WHEN** se intenta crear una cuenta con un correo ya registrado, incluso con diferencias de mayúsculas o espacios externos
+- **THEN** la restricción de unicidad impide la segunda cuenta y el alta se revierte
 - **AND** se conservan su cuenta, contraseña y accesos sin crear automáticamente otra empresa
 
-#### Scenario: El correo pertenece a otra persona
-- **WHEN** el registro usa un correo ocupado por una identidad distinta
-- **THEN** se conserva intacta la cuenta anterior y se impide la duplicación
-- **AND** el estado y el mensaje públicos son los mismos que para una solicitud aceptada, con orientación para revisar los datos, intentar otro correo, iniciar sesión, recuperar acceso o contactar a soporte
+#### Scenario: Datos locales y correo global
+- **WHEN** un administrador actualiza la ficha de una persona de su empresa o modifica su acceso local
+- **THEN** se mantienen intactos el correo global, la contraseña y los vínculos con otras empresas
 
-#### Scenario: El titular perdió acceso a su correo
-- **WHEN** el titular solicita recuperar el acceso a una cuenta específica y ha perdido el control de su correo
-- **THEN** se ofrece recuperación mediante el correo original o mediante soporte autorizado de Nicole con acreditación de identidad
-- **AND** se conservan las fichas locales, la cuenta, el historial y las vinculaciones vigentes sin otorgar a un administrador local la facultad de sustituir el correo global
-
-#### Scenario: Nueva empresa desde el espacio personal
+#### Scenario: Empresa adicional del mismo titular
 - **WHEN** una cuenta habilitada y verificada registra un RUC nuevo con su razón social
-- **THEN** se crea una empresa independiente con su administrador inicial, reutilizando la cuenta y creando una nueva persona local sin exigir permisos en otra empresa
+- **THEN** se crea una empresa independiente y bloqueada con un único perfil `ADMIN` y una única asignación a la cuenta existente, cuya nueva ficha local es la del representante legal
 - **AND** se preservan los accesos, la contraseña y el estado de actualización personal de la cuenta
 - **AND** si falta el documento local, el titular puede completar su primera identificación sin importar identificaciones de otras empresas
 
 #### Scenario: RUC ya registrado
 - **WHEN** se presenta el RUC de una empresa existente
-- **THEN** se evita una segunda empresa y se conserva la respuesta pública uniforme
-- **AND** tras autenticarse, quien ya tiene acceso puede ingresar y quien carece de acceso puede solicitar una invitación autorizada
-- **AND** un establecimiento adicional corresponde a una sucursal de la misma empresa
-
-#### Scenario: Pérdida del acceso administrativo a la empresa
-- **WHEN** falta un administrador disponible para recuperar el control de una empresa
-- **THEN** la recuperación corresponde a soporte autorizado de Nicole previa acreditación de la representación
-- **AND** se conserva la empresa, sus establecimientos, clientes, documentos e historial y se distingue al representante legal del creador y del administrador
+- **THEN** se impide otra empresa con el mismo RUC y se revierte el alta sin modificar los accesos, sucursales, clientes o historial de la existente
+- **AND** conocer el RUC no otorga una vinculación a esa empresa
 
 ### Requirement: Confirmación de cuenta y correcciones por empresa
 
 Nicole MUST aplicar `must_update` por cuenta, separado del cambio obligatorio de contraseña y de la configuración de cada empresa. Los nombres de la cuenta se mantienen separados de los nombres legales locales y de los contactos comerciales.
 
 #### Scenario: Confirmación personal pendiente
-- **WHEN** una cuenta autenticada tiene `mustUpdate = true`, incluso si su perfil carece de permisos
+- **WHEN** una cuenta autenticada tiene `must_update = true`, incluso si su perfil carece de permisos
 - **THEN** el usuario puede consultar y confirmar sus datos propios, gestionar su contraseña y cerrar sesión
-- **AND** se impiden las operaciones del ERP hasta que el servidor confirme la actualización personal
-- **AND** se requieren nombre y apellido, el segundo nombre es opcional y el formulario no cambia documento ni correo de acceso
+- **AND** la BD impide las operaciones del ERP hasta confirmar los datos personales
+- **AND** si se modifican los nombres son obligatorios nombre y apellido, el segundo nombre es opcional y la operación conserva el documento y el correo de acceso
 
 #### Scenario: Confirmación sin cambios
 - **WHEN** el titular confirma los datos correctos sin modificarlos
@@ -133,9 +122,9 @@ Nicole MUST registrar cada empresa nueva bloqueada y reservar el listado global 
 - **THEN** la empresa recién registrada permanece bloqueada para la configuración y las operaciones del ERP
 - **AND** se conservan el espacio personal y los accesos vigentes a otras empresas
 
-#### Scenario: Desbloqueo desde el listado de Nicole
-- **WHEN** el superadministrador de Nicole inicia sesión y consulta la pantalla de empresas registradas
-- **THEN** puede identificar las empresas bloqueadas y desbloquear la seleccionada después de comprobar la representación legal sin tener que cargar documentos en Nicole
+#### Scenario: Aprobación tras la revisión externa
+- **WHEN** el `SUPERADMIN` corrobora el RUC y los demás documentos con terceros fuera de Nicole y ejecuta `approve_company` para la empresa seleccionada
+- **THEN** se registra en `company_approval` la empresa, el responsable y la fecha de aprobación sin pedir ni almacenar archivos justificativos
 - **AND** la acción conserva el estado de verificación del correo, deja pendiente la configuración inicial y mantiene intactas las demás empresas
 
 #### Scenario: Administrador de una empresa sin autorización de plataforma
@@ -144,15 +133,15 @@ Nicole MUST registrar cada empresa nueva bloqueada y reservar el listado global 
 
 ### Requirement: Configuración inicial por empresa
 
-Nicole MUST controlar el pendiente empresarial mediante `company.setup_completed_at`. El servidor impide operar en la empresa pendiente hasta que se complete su configuración.
+PostgreSQL MUST controlar el estado de configuración mediante `company.setup_completed_at` e impedir operaciones empresariales ordinarias mientras sea nulo.
 
 #### Scenario: Alta y primera configuración
 - **WHEN** se registra una empresa con su primera sucursal y punto de emisión
 - **THEN** la sucursal inicial es la única matriz activa por `is_main`, independientemente de su nombre y código, y la empresa comienza con `setup_completed_at` nulo
-- **AND** tras el desbloqueo de la empresa, la verificación del correo y la confirmación personal que corresponda, el responsable autorizado recibe un formulario con datos generales, representante, información tributaria, matriz, punto de emisión y parámetros regionales
+- **AND** tras la aprobación, verificación del correo y confirmación personal que corresponda, `get_company_setup` permite al titular autorizado consultar los datos de empresa, representante, tributos, matriz, punto y parámetros regionales
 
 #### Scenario: Borrador manual y compartido
-- **WHEN** un usuario con `company.setup` en el perfil activo guarda un formulario incompleto con datos de formato válido
+- **WHEN** un usuario con `company.setup` en el perfil activo guarda datos parciales con formato válido
 - **THEN** se conserva como borrador de esa empresa con `setup_completed_at` nulo y otro usuario autorizado de la empresa puede retomarlo
 - **AND** se rechazan formatos incorrectos y el acceso al borrador desde otra empresa
 
@@ -160,8 +149,8 @@ Nicole MUST controlar el pendiente empresarial mediante `company.setup_completed
 - **WHEN** la empresa está desbloqueada y pendiente de configuración
 - **THEN** el administrador inicial recibe `company.setup` y solo los perfiles con ese permiso efectivo pueden consultar, guardar o finalizar el borrador
 - **AND** `company.update` por sí solo es insuficiente y `must_update` se atiende antes
-- **AND** la interfaz, el backend y PostgreSQL impiden crear clientes, invitar, administrar perfiles o permisos, abrir más sucursales y operar inventario, facturación o contabilidad en esa empresa
-- **AND** una vez atendido el pendiente personal se permiten acciones personales, contraseña, invitaciones recibidas, registro de otras empresas, cambio a empresas habilitadas y cierre
+- **AND** PostgreSQL impide crear clientes, invitar y administrar perfiles o permisos en esa empresa
+- **AND** el pendiente empresarial conserva los accesos a otras empresas y las operaciones personales autorizadas
 
 #### Scenario: Finalización incompleta o fallida
 - **WHEN** falta un dato obligatorio, se pierde el permiso o falla una escritura al finalizar
@@ -170,7 +159,7 @@ Nicole MUST controlar el pendiente empresarial mediante `company.setup_completed
 #### Scenario: Finalización e independencia de direcciones
 - **WHEN** se completa correctamente la configuración con una sola dirección inicial
 - **THEN** se confirman juntos los datos de empresa, matriz y punto de emisión, con la dirección inicial en empresa y matriz, la fecha y el usuario responsable de finalizar
-- **AND** se habilitan las operaciones autorizadas por el perfil activo y `company.setup` deja de habilitar el formulario inicial
+- **AND** se habilitan las operaciones autorizadas por el perfil activo y `company.setup` deja de ser efectivo
 - **AND** las ediciones posteriores de cada dirección son independientes
 
 #### Scenario: Interrupción y múltiples empresas
@@ -179,7 +168,7 @@ Nicole MUST controlar el pendiente empresarial mediante `company.setup_completed
 
 ### Requirement: Datos generales, representante y matriz
 
-El formulario de Nicole MUST aplicar las validaciones acordadas antes de finalizar. Las modificaciones posteriores requieren `company.update` y los permisos específicos que correspondan.
+PostgreSQL MUST validar los datos de empresa, representante y matriz antes de finalizar. Las modificaciones posteriores requieren `company.update` y los permisos específicos que correspondan.
 
 #### Scenario: Identificación y contacto empresarial
 - **WHEN** el responsable completa los datos generales
@@ -187,8 +176,8 @@ El formulario de Nicole MUST aplicar las validaciones acordadas antes de finaliz
 - **AND** se admite omitir el nombre comercial y se exige dirección y correo empresarial válido, precargado del correo de acceso
 - **AND** editar el correo empresarial deja intactas las credenciales
 
-#### Scenario: Representante diferente del creador
-- **WHEN** el titular inicial confirma su representación o designa a otra persona acreditando identidad y representación
+#### Scenario: Identificación local del representante
+- **WHEN** se finaliza la configuración con la ficha del titular inicial o con otra persona autorizada de esa empresa
 - **THEN** se exige tipo y número de documento, primer nombre y apellidos, con segundo nombre opcional
 - **AND** se reutiliza una persona de esa empresa o se registra una nueva allí sin exigir cuenta al representante ni concederle acceso por el cargo
 - **AND** el creador conserva su perfil y todo cambio posterior de representante requiere autorización y auditoría
@@ -204,7 +193,7 @@ El formulario de Nicole MUST aplicar las validaciones acordadas antes de finaliz
 - **THEN** los códigos parten de `001` por defecto, se editan como texto de exactamente tres dígitos y se conservan los ceros iniciales
 - **AND** se rechazan duplicados de establecimiento en la empresa o de punto en el establecimiento y se impide cambiar directamente códigos usados en comprobantes emitidos
 - **AND** el nombre del punto es obligatorio, inicialmente «Punto de emisión principal», y sigue siendo editable
-- **AND** se mantienen `USD` y `es` fijos, se permite `America/Guayaquil` por defecto o `Pacific/Galapagos` y se presentan los instantes según la zona elegida
+- **AND** se mantienen `USD` y `es` fijos, se admite `America/Guayaquil` por defecto o `Pacific/Galapagos` y se almacenan los instantes en `timestamptz`
 - **AND** finalizar no exige secuenciales, firma, certificado, contraseña del certificado ni configuración del ambiente de emisión
 
 ### Requirement: Información tributaria compatible
@@ -214,7 +203,7 @@ Nicole MUST validar los nueve campos tributarios aplicables, mantener `taxpayer_
 #### Scenario: Seis combinaciones tributarias iniciales
 - **WHEN** se eligen el tipo de contribuyente y el régimen, ambos obligatorios
 - **THEN** `N` y `S` admiten `GENERAL` y `RIMPE_EM`, solo `N` admite `RIMPE_NP` y solo `S` admite `SIMPLIFIED`
-- **AND** el formulario filtra las opciones y la FK compuesta de la empresa rechaza pares incompatibles aunque se omita el formulario
+- **AND** la clave foránea compuesta de la empresa rechaza las dos combinaciones incompatibles
 
 #### Scenario: Datos tributarios pendientes al registrar
 - **WHEN** se registra una empresa y aún faltan respuestas tributarias
@@ -226,22 +215,85 @@ Nicole MUST validar los nueve campos tributarios aplicables, mantener `taxpayer_
 - **WHEN** se confirma la información tributaria
 - **THEN** se exige respuesta explícita para obligación contable, contribuyente especial, agente de retención y artesano calificado
 - **AND** cada una de las tres últimas respuestas afirmativas exige su propio número de resolución o calificación
-- **AND** cada respuesta negativa oculta el número correspondiente y lo guarda como `NULL`
+- **AND** cada respuesta negativa exige que el número correspondiente quede en `NULL`
 - **AND** todo cambio posterior requiere autorización y auditoría
+
+### Requirement: Catálogos públicos y de sesión
+
+PostgreSQL MUST limitar las consultas sin sesión a `IDENTIFICATION`, `PROVINCE`, `CANTON`, `TAXPAYER_TYPE` y `TAX_REGIME`. Las opciones se ordenan de forma determinista y omiten los inactivos por defecto.
+
+#### Scenario: Filtros de registro
+- **WHEN** se consultan tipos de identificación, cantones o regímenes
+- **THEN** solo se admiten identificaciones de persona natural distintas de `CONSUMIDOR_FINAL`, cantones de la provincia indicada y regímenes compatibles con el tipo de contribuyente indicado
+- **AND** se rechaza omitir el filtro de provincia o de tipo de contribuyente cuando corresponde
+
+#### Scenario: Catálogos de sesión
+- **WHEN** se consultan `PERSON_TYPE` o `STATUS`
+- **THEN** se exige una sesión vigente `PERSONAL` o `COMPANY` con los datos personales confirmados y se rechaza la huella de una sesión revocada
+
+### Requirement: Consultas de la empresa activa
+
+PostgreSQL MUST comprobar los permisos del perfil activo en la empresa configurada y limitar los resultados a esa empresa.
+
+#### Scenario: Búsqueda paginada de clientes
+- **WHEN** el perfil con `client.read` busca clientes por nombre, identificación o contacto
+- **THEN** recibe una página con orden estable por fecha y UUID descendentes y el total de coincidencias en cada fila
+- **AND** el detalle incluye la identificación de facturación y los datos comerciales del cliente local
+
+#### Scenario: Consulta de miembros, perfiles y permisos
+- **WHEN** el usuario consulta los miembros con `user.read`, los perfiles con `profile.read` o los permisos con `permission.read`
+- **THEN** recibe respectivamente los vínculos y perfiles locales, los datos de perfiles de la empresa o el catálogo ERP con las asignaciones del perfil solicitado
+- **AND** se excluyen credenciales globales y permisos de plataforma
+- **AND** un destino de otra empresa devuelve cero filas y la falta de permiso produce `N3001`
+
+### Requirement: Administración de perfiles y permisos
+
+PostgreSQL MUST preservar el nombre, el estado y los permisos de `ADMIN` en las funciones empresariales y permitir asignarlo a otros usuarios según las reglas de delegación.
+
+#### Scenario: Crear y editar perfiles locales
+- **WHEN** se crea un perfil con `profile.create` y se edita con `profile.update`
+- **THEN** el nuevo perfil empieza sin permisos, usuarios ni delegaciones y su nombre es único en la empresa sin distinguir mayúsculas
+- **AND** se rechazan el cambio de nombre y la desactivación de `ADMIN`, y se admite modificar su descripción
+
+#### Scenario: Otorgar y retirar un permiso
+- **WHEN** un actor con `permission.assign` modifica los permisos de otro perfil de la empresa
+- **THEN** solo puede conceder permisos efectivos de su perfil activo a un destino activo
+- **AND** se impide modificar los permisos de `ADMIN` y de los perfiles del actor
+- **AND** la concesión, el retiro y la reactivación conservan el vínculo y registran el actor y la transición una sola vez
+
+### Requirement: Mantenimiento posterior de empresa
+
+Después del cierre de configuración, PostgreSQL MUST exigir `company.read` para el detalle y `company.update` para editar la empresa activa. La edición conserva el RUC, la aprobación, la jerarquía y el cierre de configuración.
+
+#### Scenario: Sustitución del representante
+- **WHEN** se elige como representante a otra persona natural activa e identificada de la misma empresa
+- **THEN** el cambio registra el representante anterior, el nuevo, el actor y la fecha sin modificar credenciales, vínculos, sesiones ni perfiles
+- **AND** se rechaza una persona ajena, inactiva, sin identificación válida o que no sea natural
+
+#### Scenario: Edición general o tributaria
+- **WHEN** se modifican los datos generales, la zona horaria o los tributos después del cierre
+- **THEN** se validan los campos y la compatibilidad tributaria y se conservan independientes la dirección de matriz y el correo de acceso
+- **AND** solo se auditan los campos modificados y un fallo revierte la operación completa
 
 ### Requirement: Incorporación mediante invitación y aceptación explícita
 
-Toda incorporación de otra persona a una empresa MUST requerir una invitación en `company_invitation` y consentimiento explícito del destinatario. El administrador usa el mismo formulario y recibe una respuesta uniforme para personas con y sin cuenta.
+PostgreSQL MUST exigir consentimiento explícito para incorporar o reincorporar a otra persona mediante el enlace enviado al correo de la invitación. Tanto la aceptación como el rechazo requieren la huella vigente del enlace.
 
 #### Scenario: Destinatario sin cuenta
-- **WHEN** un administrador autorizado invita a un nuevo usuario indicando su identidad, correo y perfil
-- **THEN** se envía la invitación por correo sin solicitar una clave al administrador ni distribuir contraseñas temporales
-- **AND** el destinatario acepta, verifica su correo, elige su contraseña y completa la confirmación personal obligatoria antes de operar
+- **WHEN** la persona acepta con la huella del enlace vigente y el hash de su contraseña para un correo sin cuenta
+- **THEN** se crea su cuenta con el correo de la invitación, verificación pendiente y `must_update = true`
+- **AND** no puede operar antes de verificar su correo y confirmar sus datos personales
 
 #### Scenario: Destinatario con cuenta
 - **WHEN** la invitación corresponde a una cuenta existente
-- **THEN** se notifica por correo y se muestra en su espacio personal con la empresa y el perfil ofrecido
-- **AND** la persona autenticada puede aceptar o rechazar sin revelar sus demás vínculos al administrador
+- **THEN** la aceptación exige la huella del enlace y una sesión válida con el mismo correo normalizado
+- **AND** si falta la sesión o el correo no coincide, la invitación conserva su estado y no se concede acceso
+
+#### Scenario: Consulta sin el enlace de correo
+- **WHEN** el destinatario consulta las invitaciones o notificaciones de su cuenta
+- **THEN** las consultas no devuelven la huella ni consumen la invitación
+- **AND** ni el identificador de la invitación ni la sesión por sí solos permiten aceptar o rechazar
+- **AND** presentar una huella ausente, incorrecta o sustituida no crea vínculos ni modifica perfiles
 
 #### Scenario: Concesión del acceso autorizado
 - **WHEN** se confirma la aceptación y se comprueban vigencia, identidad del destinatario, autorización y perfil de destino
@@ -252,7 +304,7 @@ Toda incorporación de otra persona a una empresa MUST requerir una invitación 
 #### Scenario: Invitación pendiente o rechazada
 - **WHEN** se abre el enlace sin aceptar o el destinatario rechaza la invitación
 - **THEN** no se habilita acceso ni se modifican las asignaciones previas
-- **AND** ante rechazo explícito se registra el resultado para la empresa que invitó
+- **AND** ante rechazo explícito de una invitación pendiente y vigente se registra `REJECTED` en la invitación y en el historial
 
 ### Requirement: Vigencia e historial de invitaciones
 
@@ -265,7 +317,7 @@ Nicole MUST admitir una sola invitación `PENDING` vigente por empresa y persona
 
 #### Scenario: Correo de otro titular al invitar
 - **WHEN** el vínculo local o una comprobación de titularidad detectan que el correo pertenece a otra persona
-- **THEN** se impide el envío y se solicita otro correo sin identificar al titular ni reasignar la cuenta
+- **THEN** se rechaza la operación sin reasignar la cuenta ni modificar la ficha vinculada
 
 #### Scenario: Reenvío o cambio de perfil
 - **WHEN** un responsable autorizado reenvía una invitación pendiente y vigente o cambia el perfil ofrecido
@@ -287,30 +339,52 @@ Nicole MUST admitir una sola invitación `PENDING` vigente por empresa y persona
 Nicole MUST aplicar `profile_delegation` en la empresa activa al invitar, modificar el perfil de una invitación, reenviar y asignar perfiles adicionales. La pertenencia activa permite añadir perfiles sin repetir el consentimiento de incorporación.
 
 #### Scenario: Gestión de la matriz
-- **WHEN** se crea la empresa o se modifican delegaciones
-- **THEN** el administrador inicial recibe `profile.delegation.manage` y se exige ese permiso en el perfil activo para gestionar la matriz local
+- **WHEN** se crea la empresa y se completa su configuración
+- **THEN** `ADMIN` dispone de `profile.delegation.manage` y puede habilitar expresamente la delegación de `ADMIN` hacia `ADMIN` para asignar el perfil a otras cuentas
+- **AND** la asignación histórica de `company.setup`, ya sin efecto, no impide esa delegación
 - **AND** los perfiles nuevos inician sin delegaciones, se impide ampliar las facultades propias y se auditan las modificaciones
+
+#### Scenario: Segundo administrador entre los miembros activos
+- **WHEN** un administrador autorizado con delegación vigente asigna `ADMIN` a otro miembro activo y sin bloqueo de la misma empresa
+- **THEN** ambos usuarios quedan vinculados al mismo `profile_id` con los mismos permisos del perfil, sin crear otra fila en `profile`
+- **AND** permanece el representante legal original, la asignación no concede `SUPERADMIN` ni cambia la sesión activa del destinatario
+- **AND** una asignación repetida devuelve `NOOP` sin duplicar la asignación ni la notificación
+
+#### Scenario: Nuevo integrante con perfil administrador
+- **WHEN** se ofrece el perfil `ADMIN` a una persona sin vínculo activo en la empresa
+- **THEN** el vínculo y la asignación del mismo `profile_id` solo se confirman tras aceptar la invitación mediante el enlace enviado al correo
+- **AND** se rechaza la asignación directa antes de aceptar y se conserva la única asignación inicial si nadie más ha aceptado
 
 #### Scenario: Asignación a un miembro activo
 - **WHEN** el actor asigna a otra cuenta vinculada un perfil activo de esa empresa con `profile.assign` y delegación expresa desde su perfil activo
-- **THEN** se ofrece el perfil en el selector sin nueva aceptación, se audita el cambio y se notifica por correo y en Nicole
+- **THEN** se habilita el perfil para esa cuenta sin nueva aceptación, se audita el cambio y se registra la notificación interna
 - **AND** la sesión y los permisos del perfil actual permanecen iguales
 - **AND** se rechaza la autoasignación, el destino ajeno a la empresa y la delegación inexistente o disponible solo en otro perfil
 
 #### Scenario: Pérdida de autorización antes de aceptar
 - **WHEN** el destinatario acepta y el responsable de la oferta ya no conserva vínculo, perfil, permisos o delegación vigentes
-- **THEN** se deniega la vinculación, se mantiene `PENDING` con el vencimiento original y se pide contactar a la empresa sin revelar el motivo interno
+- **THEN** se deniega la vinculación y se mantiene `PENDING` con el vencimiento original
 - **AND** otro responsable autorizado puede revalidarla mediante reenvío, renovando enlace y plazo y registrando tanto al creador como al nuevo responsable
 - **AND** al aceptar se revalida la autorización de ese responsable aunque esté desconectado
 - **AND** la pérdida de delegación no retira perfiles ya concedidos
 
 ### Requirement: Revocación, bloqueo y reincorporación
 
-Nicole MUST distinguir la asignación individual del vínculo empresarial. Las decisiones locales conservan la cuenta, su historial y los accesos a otras empresas.
+PostgreSQL MUST permitir que los administradores gestionen los accesos de otros usuarios de su propia empresa mediante permisos efectivos. Las decisiones locales conservan la cuenta, su historial y los accesos a otras empresas.
+
+#### Scenario: Permisos de cada administrador
+- **WHEN** el administrador inicial u otro usuario con el mismo perfil `ADMIN` opera en la empresa configurada
+- **THEN** puede bloquear a otro usuario con `company.access.revoke`, desbloquearlo con `company.access.assign` y desvincularlo con `company.access.revoke` y `profile.revoke`
+- **AND** la operación se rechaza si falta un permiso exigido en el perfil activo, aunque esté asignado en otro perfil
+- **AND** estos permisos locales no permiten aprobar empresas ni administrar la jerarquía corporativa
+
+#### Scenario: Límite de la administración local
+- **WHEN** un administrador intenta bloquear, desbloquear o desvincular su propia cuenta
+- **THEN** se rechaza la operación y se conservan su vínculo, perfiles y sesión
 
 #### Scenario: Retiro del perfil en uso
 - **WHEN** se retira el perfil activo de una cuenta autenticada
-- **THEN** se impide su uso inmediatamente, se avisa al titular y se descarta el contexto empresarial
+- **THEN** se marca la sesión con `profile_withdrawn` y se impide su uso empresarial inmediatamente
 - **AND** se conserva la autenticación en el espacio personal y se exige contraseña para entrar a otro perfil
 - **AND** si se retira un perfil distinto del activo se mantiene la sesión actual
 
@@ -332,17 +406,16 @@ Nicole MUST distinguir la asignación individual del vínculo empresarial. Las d
 #### Scenario: Desvinculación y retorno
 - **WHEN** se revoca expresamente el acceso empresarial
 - **THEN** se inactivan el vínculo y todos los perfiles locales, se invalida la sesión local y se conserva el motivo en auditoría
-- **AND** la reincorporación requiere una nueva invitación aceptada y auditada, reutilizando persona, cuenta y vínculo cuando corresponda
+- **AND** la reincorporación requiere una nueva invitación aceptada mediante el enlace de correo y auditada, reutilizando persona, cuenta y vínculo cuando corresponda
 - **AND** solo queda habilitado el perfil ofrecido y la sesión revocada no vuelve a ser válida
 
 ### Requirement: Inicio de sesión por correo y contraseña
 
-El servicio de autenticación MUST registrar una sola resolución por intento y preservar los fallos confirmados. El navegador solo recibe el resultado público y el siguiente paso permitido.
+`finish_login` MUST resolver cada intento una sola vez y preservar los fallos confirmados en la auditoría.
 
 #### Scenario: Correo desconocido, bloqueo o contraseña incorrecta
 - **WHEN** las credenciales se rechazan por cualquiera de estas causas
-- **THEN** el backend confirma el resultado de `finish_login` con la auditoría correspondiente y entrega el mismo rechazo público
-- **AND** la respuesta excluye hashes, comprobantes internos, versiones, contadores y detalles del bloqueo
+- **THEN** `finish_login` devuelve `DENIED` y se conserva el evento de auditoría al confirmar la transacción
 
 #### Scenario: Quinto fallo consecutivo
 - **WHEN** la cuenta alcanza cinco intentos fallidos consecutivos
@@ -355,7 +428,7 @@ El servicio de autenticación MUST registrar una sola resolución por intento y 
 
 ### Requirement: Selección y apertura de una sola sesión
 
-El backend MUST mantener una sola sesión vigente por cuenta entre los ámbitos personal y empresarial. Debe contar los pares empresa/perfil disponibles, revalidar el par al abrir el contexto empresarial y sustituir cualquier sesión anterior únicamente al confirmar la transacción.
+PostgreSQL MUST mantener una sola sesión vigente por cuenta entre los ámbitos personal y empresarial, revalidar el par seleccionado y sustituir la sesión anterior únicamente al confirmar la apertura.
 
 #### Scenario: Integridad de los ámbitos
 - **WHEN** se abre o cambia una sesión en `user_session`
@@ -364,23 +437,22 @@ El backend MUST mantener una sola sesión vigente por cuenta entre los ámbitos 
 
 #### Scenario: Una combinación
 - **WHEN** la lista contiene exactamente una empresa con un solo perfil autorizado
-- **THEN** el backend abre la sesión con ese par sin mostrar el selector
-- **AND** entrega la credencial solo tras confirmar el éxito
+- **THEN** `open_session` admite ese par con un comprobante de selección vigente y vuelve a verificar la asignación
 
 #### Scenario: Varias combinaciones
 - **WHEN** hay varias empresas o hay más de un perfil elegible en una misma empresa
-- **THEN** el selector inicial muestra los nombres y permite elegir un par de la lista sin repetir la contraseña recién verificada
-- **AND** la comprobación de contraseña y la presentación del selector conservan la sesión anterior
+- **THEN** `list_session_profiles` devuelve una fila por par elegible con los nombres de empresa y perfil
+- **AND** la consulta no consume el comprobante de selección ni sustituye la sesión anterior
 
 #### Scenario: Ningún perfil disponible
 - **WHEN** una cuenta habilitada completa la autenticación y carece de pares elegibles, incluso tras perder su último acceso
 - **THEN** `finish_login` emite el comprobante de un solo uso `SELECT_PROFILE` y `open_session` vuelve a comprobar la ausencia de pares al recibir ambos UUID nulos
-- **AND** tras confirmar la apertura accede a su espacio personal, sin empresa ni perfil activos, y puede administrar su cuenta, registrar una empresa o responder invitaciones
+- **AND** tras confirmar la apertura se obtiene una sesión `PERSONAL` sin empresa ni perfil activos
 - **AND** se rechazan las operaciones del ERP sin inventar una empresa ni otorgar permisos empresariales
 
 #### Scenario: Apertura personal sin confirmar
 - **WHEN** una cuenta supera la comprobación de credenciales sin perfiles disponibles pero la apertura de la sesión personal no se confirma
-- **THEN** el backend no comunica una sesión autenticada ni entrega una credencial nueva por el solo resultado `SELECT_PROFILE` o por la ausencia de perfiles
+- **THEN** el comprobante `SELECT_PROFILE` y la lista vacía por sí solos no generan una sesión vigente
 - **AND** si se revierte la apertura, la sesión anterior conserva su vigencia original siempre que siga siendo válida
 
 #### Scenario: Selección inválida o vencida
@@ -393,11 +465,11 @@ El backend MUST mantener una sola sesión vigente por cuenta entre los ámbitos 
 
 ### Requirement: Contexto visible y permisos efectivos
 
-`GET /api/auth/me` MUST resolver la sesión sin aceptar identificadores del actor desde el cliente. Debe identificar el ámbito, el usuario, el vencimiento absoluto y `mustUpdate`. En el ámbito empresarial se entregan también los identificadores y nombres de empresa y perfil, `requiresSetup` y los códigos efectivos del perfil elegido.
+`get_session_context` MUST identificar por la huella de sesión el ámbito, el usuario, el vencimiento absoluto y `must_update`. En el ámbito empresarial devuelve también los identificadores y nombres de empresa y perfil, `requires_setup` y los códigos efectivos del perfil elegido.
 
 #### Scenario: Consulta del espacio personal
 - **WHEN** se consulta una sesión personal válida
-- **THEN** se devuelven los nombres de `app_user`, el vencimiento y `mustUpdate` de la cuenta, con empresa y perfil nulos y una lista vacía de permisos
+- **THEN** se devuelven los nombres de `app_user`, el vencimiento y `must_update`, con empresa y perfil nulos y `permissions` vacío
 - **AND** después de volver desde una empresa, la respuesta excluye los datos de su ficha local y los pendientes de configuración de esa empresa
 
 #### Scenario: Restauración con varios perfiles asignados
@@ -408,41 +480,40 @@ El backend MUST mantener una sola sesión vigente por cuenta entre los ámbitos 
 #### Scenario: Perfil vigente sin permisos efectivos
 - **WHEN** existe una sesión válida y el perfil elegido carece de permisos activos
 - **THEN** el contexto incluye una lista de permisos vacía y conserva el perfil elegido
-- **AND** después de atender los pendientes personales, se ofrece una pantalla informativa con acciones personales, actualización de permisos, cambio a otro contexto disponible y cierre, sin habilitar módulos empresariales
+- **AND** las operaciones que exigen permiso se deniegan sin impedir el cambio autorizado de contexto o el cierre
 
 #### Scenario: Permiso retirado durante la sesión
-- **WHEN** un permiso se retira después de cargar el menú
+- **WHEN** se retira un permiso tras consultar el contexto
 - **THEN** la operación protegida comprueba de nuevo el permiso y rechaza el acceso
 - **AND** la siguiente consulta de contexto omite el código retirado
 
 #### Scenario: Sesión vencida o revocada
 - **WHEN** la sesión alcanza ocho horas de vigencia, acumula 30 minutos de inactividad o se revoca la sesión misma
-- **THEN** se rechaza la consulta sin devolver contexto y el cliente descarta la credencial rechazada
+- **THEN** la consulta no devuelve filas
 - **AND** se impide la operación de negocio solicitada
 
 ### Requirement: Cambio de empresa o perfil con contraseña
 
-El ingreso al ERP desde una sesión personal ya abierta y el cambio de empresa o perfil MUST comprobar la contraseña de la misma cuenta de la sesión vigente y conservar la sesión anterior ante una selección fallida, siempre que continúe siendo válida.
+`switch_session` MUST exigir la comprobación de credenciales de la cuenta activa para entrar al ERP desde una sesión personal o cambiar de par y conservar la sesión anterior ante una selección fallida, siempre que continúe siendo válida.
 
 #### Scenario: Regreso al espacio personal y nueva entrada
 - **WHEN** se vuelve voluntariamente al espacio personal desde la empresa
 - **THEN** se rota la credencial sin pedir contraseña, se audita la transición y se conserva el vencimiento absoluto original
 - **AND** regresar al ERP requiere la contraseña de la misma cuenta incluso para el último perfil utilizado
 
-#### Scenario: Pestaña con datos anteriores
-- **WHEN** se cambia la empresa, el perfil o el ámbito mientras otra pestaña conserva el contexto anterior
-- **THEN** esa pestaña queda bloqueada, advierte sobre cambios sin guardar y solicita actualizar sin trasladar formularios al nuevo contexto
-- **AND** el backend rechaza antes de escribir cualquier discrepancia entre el contexto esperado y la sesión, incluso si el usuario tiene permisos en ambos
+#### Scenario: Credencial del contexto anterior
+- **WHEN** se confirma una transición de ámbito, empresa o perfil
+- **THEN** `validate_session` deja de devolver filas para la huella anterior aunque la cuenta mantenga ambos perfiles
 
 #### Scenario: Cambio exitoso
 - **WHEN** la contraseña es correcta, la sesión origen sigue vigente y el destino está autorizado
 - **THEN** se abre una única sesión de destino con una credencial nueva, se invalida la anterior y se audita la transición sin ampliar el vencimiento absoluto original
-- **AND** el frontend descarta el contexto anterior y carga los nombres y permisos del destino
+- **AND** el nuevo contexto contiene exclusivamente los nombres y permisos del destino
 
 #### Scenario: El perfil de destino pierde su asignación
 - **WHEN** la contraseña es correcta y la asignación de destino deja de estar disponible antes de abrir la nueva sesión
 - **THEN** se informa el rechazo sin cerrar ni reemplazar la sesión origen válida
-- **AND** no se entrega un comprobante reutilizable al navegador
+- **AND** al revertir la transición no queda un comprobante nuevo reutilizable
 
 #### Scenario: Contraseña incorrecta al cambiar
 - **WHEN** la comparación falla
@@ -455,12 +526,12 @@ El ingreso al ERP desde una sesión personal ya abierta y el cambio de empresa o
 
 ### Requirement: Verificación, recuperación y cierre
 
-El backend MUST respetar la finalidad, vigencia y consumo único de los comprobantes. La recuperación y el reenvío de verificación deben mantener una respuesta uniforme.
+PostgreSQL MUST respetar la finalidad, la vigencia y el consumo único de los comprobantes de cuenta, independientes de las invitaciones.
 
 #### Scenario: Solicitud de enlace
 - **WHEN** se solicita un enlace para un correo habilitado o uno inexistente
-- **THEN** se devuelve el mismo estado y cuerpo públicos en ambos casos
-- **AND** solo se envía correo al destinatario devuelto por la función después de confirmar la emisión
+- **THEN** la función devuelve el correo normalizado si procede la emisión o `NULL` si la cuenta no es elegible
+- **AND** solo una emisión válida registra la huella y sustituye el comprobante anterior de la misma finalidad
 
 #### Scenario: Enlace renovado o de otra finalidad
 - **WHEN** se presenta el enlace anterior tras un reenvío, un token usado, uno vencido o uno de otra finalidad
@@ -473,18 +544,17 @@ El backend MUST respetar la finalidad, vigencia y consumo único de los comproba
 
 #### Scenario: Cierre repetido
 - **WHEN** se solicita el cierre dos veces con la misma credencial
-- **THEN** se descarta la credencial del navegador y solo el primer cierre efectivo registra el evento
+- **THEN** solo el primer cierre efectivo registra el evento y la segunda llamada devuelve `false`
 
 ### Requirement: Operaciones y errores del ERP
 
-El contrato MUST distinguir resultados válidos sin datos, falta de permisos, conflictos de negocio y fallos internos. El backend debe clasificar por operación y señales estructuradas sin enviar al navegador los mensajes de PostgreSQL.
+El contrato SQL MUST distinguir resultados válidos sin datos, falta de permisos, conflictos de negocio y fallos internos mediante los retornos y códigos `SQLSTATE` de cada función.
 
 #### Scenario: Resolución de cédula o RUC en la empresa activa
 - **WHEN** el operador autorizado busca un documento válido
-- **THEN** el backend usa la ficha local si existe y consulta al servicio externo solo ante ausencia local
-- **AND** si recibe datos compatibles del documento solicitado, los usa para el alta en esa empresa sin sobrescribir otra ficha
-- **AND** si no hay resultado, permite captura manual y valida los campos obligatorios antes de guardar
-- **AND** un rechazo de permisos no provoca consultas externas ni habilita captura alternativa
+- **THEN** `resolve_person` devuelve la ficha local compatible o cero filas si no existe en esa empresa
+- **AND** el alta vuelve a validar el documento y los datos requeridos sin sobrescribir otra ficha
+- **AND** un rechazo por falta de permiso produce `N3001` y se distingue de una búsqueda sin coincidencias
 
 #### Scenario: Teléfono del cliente por empresa
 - **WHEN** una empresa da de alta como cliente a una persona que ya tiene cuenta o es cliente de otra empresa
@@ -501,4 +571,4 @@ El contrato MUST distinguir resultados válidos sin datos, falta de permisos, co
 
 #### Scenario: Operación repetida sin cambios
 - **WHEN** una función de negocio devuelve `NOOP`
-- **THEN** se comunica que no hubo cambios sin inventar una modificación ni duplicar eventos
+- **THEN** la operación conserva el estado anterior sin duplicar eventos de modificación

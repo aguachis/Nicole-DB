@@ -4,6 +4,21 @@ BEGIN;
 SET LOCAL plpgsql.check_asserts = on;
 \ir fixtures/platform-admin.sql
 
+-- Simula un fallo al registrar la aceptación, después de insertar el vínculo y el perfil.
+CREATE FUNCTION pg_temp.fail_invitation_acceptance() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF current_setting('nicole_test.fail_acceptance', true) = 'on' AND NEW.status = 'ACCEPTED' THEN
+        ASSERT EXISTS (SELECT FROM public.user_profile
+                       WHERE user_id = NEW.resolved_by_user_id AND company_id = NEW.company_id
+                         AND profile_id = NEW.offered_profile_id);
+        RAISE EXCEPTION 'Fallo de prueba al aceptar' USING ERRCODE = 'N9999';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER fail_invitation_acceptance BEFORE UPDATE OF status ON public.company_invitation
+FOR EACH ROW EXECUTE FUNCTION pg_temp.fail_invitation_acceptance();
+
 DO $test$
 DECLARE
     a record;
@@ -105,8 +120,18 @@ BEGIN
           AND invalidated_token_hash = sha256('tok-1'));
 
     -- Caducidad exacta impide aceptar y reenviar.
-    UPDATE public.company_invitation SET expires_at = clock_timestamp() - interval '1 second'
+    UPDATE public.company_invitation
+    SET created_at = statement_timestamp() - interval '8 days',
+        sent_at = statement_timestamp() - interval '7 days',
+        expires_at = statement_timestamp()
     WHERE company_invitation_id = inv.company_invitation_id;
+    -- Probar ambas transiciones a partir del mismo vencimiento.
+    BEGIN
+        ASSERT (SELECT status FROM public.resend_company_invitation(
+            a.user_id, a.company_id, a.profile_id, inv.company_invitation_id, sha256('late-resend'))) = 'EXPIRED';
+        RAISE EXCEPTION 'Revertir el reenvío de prueba' USING ERRCODE = 'N9999';
+    EXCEPTION WHEN SQLSTATE 'N9999' THEN NULL;
+    END;
     ASSERT (SELECT status FROM public.accept_company_invitation(sha256('tok-2'), NULL, 'hash-luis')) = 'EXPIRED';
     ASSERT (SELECT status FROM public.company_invitation WHERE company_invitation_id = inv.company_invitation_id) = 'EXPIRED';
 
@@ -166,10 +191,62 @@ BEGIN
         res.user_id, a.company_id, supervisor, inv.company_invitation_id, sha256('tok-b-2'))) = 'PENDING';
     ASSERT (SELECT created_by_user_id = a.user_id AND responsible_user_id = res.user_id
             FROM public.company_invitation WHERE company_invitation_id = inv.company_invitation_id);
+    -- La consulta o una sesión por sí sola no autorizan la aceptación.
+    BEGIN
+        PERFORM public.accept_company_invitation(NULL, sess_b);
+        RAISE EXCEPTION 'Se aceptó una invitación sin el enlace';
+    EXCEPTION WHEN SQLSTATE 'N1001' THEN NULL;
+    END;
+    BEGIN
+        PERFORM public.accept_company_invitation(sha256('tok-b-2'), sess_op2);
+        RAISE EXCEPTION 'Otra cuenta aceptó la invitación';
+    EXCEPTION WHEN SQLSTATE 'N4002' THEN NULL;
+    END;
+    ASSERT NOT EXISTS (SELECT FROM public.user_company WHERE user_id = b.user_id AND company_id = a.company_id);
+    BEGIN
+        SET LOCAL nicole_test.fail_acceptance = 'on';
+        PERFORM public.accept_company_invitation(sha256('tok-b-2'), sess_b);
+        RAISE EXCEPTION 'La concesión sobrevivió al fallo de aceptación';
+    EXCEPTION WHEN SQLSTATE 'N9999' THEN NULL;
+    END;
+    ASSERT NOT EXISTS (SELECT FROM public.user_company WHERE user_id = b.user_id AND company_id = a.company_id);
+    ASSERT NOT EXISTS (SELECT FROM public.user_profile_audit WHERE user_id = b.user_id AND company_id = a.company_id);
+    ASSERT NOT EXISTS (SELECT FROM public.company_invitation_history
+                       WHERE company_invitation_id = inv.company_invitation_id AND event_code = 'ACCEPTED');
+    ASSERT (SELECT status FROM public.company_invitation WHERE company_invitation_id = inv.company_invitation_id) = 'PENDING';
     -- Cuenta existente Beto acepta sin perder su clave ni su acceso a B.
     ASSERT (SELECT status FROM public.accept_company_invitation(sha256('tok-b-2'), sess_b)) = 'ACCEPTED';
     ASSERT (SELECT password_hash = 'hash-b' FROM public.app_user WHERE user_id = b.user_id);
     ASSERT (SELECT count(*) FROM public.list_session_profiles(b.user_id)) = 2;
+
+    -- Ambos administradores comparten el perfil y el permiso efectivo, sin cambiar al representante.
+    ASSERT op2.profile_id = a.profile_id AND op2.user_id <> a.user_id;
+    ASSERT (SELECT permissions FROM public.get_session_context(sess_op2))
+         = (SELECT permissions FROM public.get_session_context(sess_a));
+    ASSERT NOT EXISTS (SELECT FROM public.user_platform_role WHERE user_id IN (a.user_id, op2.user_id));
+    ASSERT (SELECT representative_id FROM public.company WHERE company_id = a.company_id) = a.person_id;
+    ASSERT NOT public.has_effective_permission(op2.user_id, a.company_id, a.profile_id, 'company.hierarchy.manage');
+    ASSERT NOT public.has_effective_permission(op2.user_id, a.company_id, a.profile_id, 'company.setup');
+    BEGIN
+        PERFORM public.set_company_access_blocked(op2.user_id, b.company_id, b.profile_id, b.user_id, true, 'Ajena');
+        RAISE EXCEPTION 'Se modificó un acceso de otra empresa';
+    EXCEPTION WHEN SQLSTATE 'N3001' THEN NULL;
+    END;
+    BEGIN
+        PERFORM public.revoke_company_access(op2.user_id, a.company_id, a.profile_id, op2.user_id, 'Propia');
+        RAISE EXCEPTION 'Se permitió la desvinculación propia';
+    EXCEPTION WHEN SQLSTATE 'N3001' THEN NULL;
+    END;
+
+    -- Un miembro activo recibe el mismo ADMIN sin otra invitación ni rotación de su sesión en B.
+    ASSERT (SELECT action FROM public.assign_user_profile(a.user_id,a.company_id,a.profile_id,b.user_id,a.profile_id)) = 'ASSIGN';
+    ASSERT (SELECT action FROM public.assign_user_profile(a.user_id,a.company_id,a.profile_id,b.user_id,a.profile_id)) = 'NOOP';
+    ASSERT (SELECT count(*) FROM public.list_my_notifications(sess_b, true)
+            WHERE notification_code = 'PROFILE_ASSIGNED' AND payload->>'profile_id' = a.profile_id::text) = 1;
+    ASSERT (SELECT company_id = b.company_id AND profile_id = b.profile_id FROM public.get_session_context(sess_b));
+    ASSERT (SELECT representative_id FROM public.company WHERE company_id = a.company_id) = a.person_id;
+    ASSERT NOT EXISTS (SELECT FROM public.user_platform_role WHERE user_id = b.user_id);
+    ASSERT public.revoke_user_profile(a.user_id,a.company_id,a.profile_id,b.user_id,a.profile_id) = 'REVOKE';
 
     -- Cancelación por otro operador (op2) de una oferta creada por a.
     SELECT * INTO STRICT inv FROM public.create_company_invitation(
@@ -191,11 +268,18 @@ BEGIN
     FROM public.assign_user_profile(op2.user_id, a.company_id, a.profile_id, b.user_id, accounting);
     ASSERT res.action = 'ASSIGN' AND res.recipient_email = 'ext-b@example.test';
     SELECT user_notification_id INTO notif_id FROM public.list_my_notifications(sess_b, true)
-    WHERE notification_code = 'PROFILE_ASSIGNED' LIMIT 1;
+    WHERE notification_code = 'PROFILE_ASSIGNED' AND payload->>'profile_id' = accounting::text;
     ASSERT notif_id IS NOT NULL AND public.mark_notification_read(sess_b, notif_id);
 
     -- Retirar perfil durante bloqueo.
+    BEGIN
+        PERFORM public.set_company_access_blocked(op2.user_id, a.company_id, a.profile_id, b.user_id, true);
+        RAISE EXCEPTION 'Se admitió el bloqueo sin motivo';
+    EXCEPTION WHEN SQLSTATE 'N1001' THEN NULL;
+    END;
     ASSERT public.set_company_access_blocked(op2.user_id, a.company_id, a.profile_id, b.user_id, true, 'Auditoría') = 'BLOCK';
+    ASSERT EXISTS (SELECT FROM public.user_company_audit WHERE user_id = b.user_id AND company_id = a.company_id
+                   AND operation_code = 'BLOCK' AND reason = 'Auditoría' AND actor = op2.user_id::text);
     ASSERT public.revoke_user_profile(op2.user_id, a.company_id, a.profile_id, b.user_id, accounting) = 'REVOKE';
     ASSERT public.set_company_access_blocked(op2.user_id, a.company_id, a.profile_id, b.user_id, false) = 'UNBLOCK';
     ASSERT (SELECT count(*) FROM public.list_session_profiles(b.user_id) WHERE company_id = a.company_id) = 1;
@@ -209,6 +293,11 @@ BEGIN
     ASSERT (SELECT action FROM public.assign_user_profile(op2.user_id, a.company_id, a.profile_id, b.user_id, accounting)) = 'REACTIVATE';
 
     -- Desvincular con motivo y reincorporar por invitación: solo se habilita el perfil aceptado.
+    BEGIN
+        PERFORM public.revoke_company_access(op2.user_id, a.company_id, a.profile_id, b.user_id, '  ');
+        RAISE EXCEPTION 'Se admitió la desvinculación sin motivo';
+    EXCEPTION WHEN SQLSTATE 'N1001' THEN NULL;
+    END;
     ASSERT public.revoke_company_access(op2.user_id, a.company_id, a.profile_id, b.user_id, 'Salida') = 'REVOKE';
     ASSERT (SELECT reason = 'Salida' FROM public.user_company_audit
             WHERE user_id = b.user_id AND company_id = a.company_id AND operation_code = 'REVOKE'
