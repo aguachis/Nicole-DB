@@ -37,6 +37,20 @@ CREATE OR REPLACE TRIGGER check_company_hierarchy
 AFTER INSERT OR UPDATE OF parent_company_id ON public.company
 FOR EACH ROW EXECUTE FUNCTION nicole_private.check_company_hierarchy();
 
+-- Solo tras autorizar la raíz de la sesión, comprobar los otros extremos sin cambiar de sesión.
+CREATE OR REPLACE FUNCTION nicole_private.has_hierarchy_permission(
+    p_user_id uuid, p_company_id uuid, p_profile_id uuid, p_code text
+) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
+AS $$
+    SELECT EXISTS (
+        SELECT FROM nicole_private.active_user_profiles p
+        JOIN nicole_private.active_profile_permissions pm USING (profile_id)
+        WHERE (p.user_id, p.company_id, p.profile_id) = (p_user_id, p_company_id, p_profile_id)
+          AND pm.code = p_code
+    );
+$$;
+REVOKE EXECUTE ON FUNCTION nicole_private.has_hierarchy_permission FROM PUBLIC;
+
 -- La empresa activa es la filial. El mismo actor debe poder gestionar cada extremo afectado.
 CREATE OR REPLACE FUNCTION public.set_company_parent(
     p_user_id uuid, p_company_id uuid, p_profile_id uuid,
@@ -53,13 +67,11 @@ BEGIN
     SELECT c.parent_company_id INTO STRICT previous_id FROM public.company c
     WHERE c.company_id = p_company_id FOR UPDATE;
     IF previous_id IS NOT DISTINCT FROM p_parent_company_id THEN RETURN 'NOOP'; END IF;
-    IF previous_id IS NOT NULL THEN
-        PERFORM nicole_private.require_permission(
-            p_user_id, previous_id, p_previous_parent_profile_id, 'company.hierarchy.manage');
-    END IF;
-    IF p_parent_company_id IS NOT NULL THEN
-        PERFORM nicole_private.require_permission(
-            p_user_id, p_parent_company_id, p_parent_profile_id, 'company.hierarchy.manage');
+    IF (previous_id IS NOT NULL AND NOT nicole_private.has_hierarchy_permission(
+            p_user_id, previous_id, p_previous_parent_profile_id, 'company.hierarchy.manage'))
+       OR (p_parent_company_id IS NOT NULL AND NOT nicole_private.has_hierarchy_permission(
+            p_user_id, p_parent_company_id, p_parent_profile_id, 'company.hierarchy.manage')) THEN
+        RAISE EXCEPTION 'Falta autorización en una matriz' USING ERRCODE = 'N3001';
     END IF;
     UPDATE public.company SET parent_company_id = p_parent_company_id,
         updated_by = p_user_id::text, updated_at = statement_timestamp()
@@ -89,7 +101,7 @@ BEGIN
         WHERE EXISTS (
             SELECT FROM public.profile chosen
             WHERE chosen.company_id = c.company_id AND chosen.profile_id = ANY(p_descendant_profile_ids)
-              AND public.has_effective_permission(p_user_id, c.company_id, chosen.profile_id, 'company.hierarchy.read')
+              AND nicole_private.has_hierarchy_permission(p_user_id, c.company_id, chosen.profile_id, 'company.hierarchy.read')
         )
     )
     SELECT t.company_id, t.parent_company_id, t.business_name, t.depth FROM tree t

@@ -1,12 +1,12 @@
 -- Se ejecuta dos veces desde index-plans.sql con las mismas variables de psql.
 \echo documentos
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF, SUMMARY OFF)
-SELECT identification FROM public.person_identification WHERE person_id = :'account' ORDER BY person_identification_id;
+SELECT identification FROM public.person_identification WHERE company_id = :'tenant' AND person_id = :'account' ORDER BY person_identification_id;
 
 \echo prefijo
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF, SUMMARY OFF)
 SELECT person_id FROM public.person_identification
-WHERE left(normalized_identification, 10) = '0000000100' AND identification_type_id = '05';
+WHERE company_id = :'tenant' AND left(normalized_identification, 10) = '0000000100' AND identification_type_id = '05';
 
 \echo filiales
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF, SUMMARY OFF)
@@ -14,7 +14,7 @@ SELECT company_id FROM public.company WHERE parent_company_id = :'tenant';
 
 \echo representante
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF, SUMMARY OFF)
-SELECT company_id FROM public.company WHERE representative_id = :'account';
+SELECT representative_id FROM public.company WHERE company_id = :'tenant';
 
 \echo usuarios_empresa
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF, SUMMARY OFF)
@@ -52,7 +52,7 @@ WHERE company_id = :'tenant' AND status = 'A' ORDER BY created_at DESC, client_i
 
 \echo cliente_persona
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF, SUMMARY OFF)
-SELECT client_id FROM public.client WHERE person_id = :'account';
+SELECT client_id FROM public.client WHERE company_id = :'tenant' AND person_id = :'account';
 
 \echo historial_perfiles
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF, SUMMARY OFF)

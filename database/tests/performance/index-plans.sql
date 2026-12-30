@@ -16,28 +16,43 @@ $check$;
 CREATE FUNCTION pg_temp.sample_id(n integer) RETURNS uuid
 LANGUAGE sql IMMUTABLE AS $$ SELECT lpad(n::text, 32, '0')::uuid $$;
 
-INSERT INTO public.person (person_id, person_type, legal_name, created_by)
-SELECT pg_temp.sample_id(n), 'N', 'Persona ' || n, 'test' FROM generate_series(1,12000) n;
-INSERT INTO public.person_identification (person_id, identification_type_id, identification, is_primary)
-SELECT pg_temp.sample_id(n), '05', lpad(n::text, 10, '0'), true FROM generate_series(1,12000) n;
-INSERT INTO public.person_identification (person_id, identification_type_id, identification)
-SELECT pg_temp.sample_id(n), '06', 'TEST' || n FROM generate_series(1,12000,3) n;
-
-INSERT INTO public.company (company_id, identification, business_name, representative_id, created_by)
-SELECT pg_temp.sample_id(n), lpad(n::text, 10, '0') || '001', 'Empresa ' || n, pg_temp.sample_id(n), 'test'
+INSERT INTO public.company (company_id, identification, business_name, created_by)
+SELECT pg_temp.sample_id(n), lpad(n::text, 10, '0') || '001', 'Empresa ' || n, 'test'
 FROM generate_series(1,1000) n;
 UPDATE public.company SET parent_company_id = pg_temp.sample_id(1)
 WHERE company_id BETWEEN pg_temp.sample_id(2) AND pg_temp.sample_id(15);
 
-INSERT INTO public.app_user (user_id, person_id, email, password_hash, created_by)
-SELECT pg_temp.sample_id(n), pg_temp.sample_id(n), n || '@example.test', 'fixture-hash', 'test'
+INSERT INTO public.person (person_id, company_id, person_type, legal_name, created_by)
+SELECT pg_temp.sample_id(n), pg_temp.sample_id(CASE WHEN n <= 6000 THEN 1 ELSE 2 + n % 999 END),
+       'N', 'Persona ' || n, 'test' FROM generate_series(1,12000) n;
+INSERT INTO public.person_identification (company_id, person_id, identification_type_id, identification, is_primary)
+SELECT p.company_id, p.person_id, '05', lpad(n::text, 10, '0'), true
+FROM generate_series(1,12000) n JOIN public.person p ON p.person_id = pg_temp.sample_id(n);
+INSERT INTO public.person_identification (company_id, person_id, identification_type_id, identification)
+SELECT p.company_id, p.person_id, '06', 'TEST' || n
+FROM generate_series(1,12000,3) n JOIN public.person p ON p.person_id = pg_temp.sample_id(n);
+UPDATE public.company c SET representative_id = r.person_id
+FROM (SELECT DISTINCT ON (company_id) company_id, person_id FROM public.person ORDER BY company_id, person_id) r
+WHERE r.company_id = c.company_id;
+
+INSERT INTO public.app_user (user_id, first_name, last_name, email, password_hash, created_by)
+SELECT pg_temp.sample_id(n), 'Nombre', 'Prueba', n || '@example.test', 'fixture-hash', 'test'
 FROM generate_series(1,4000) n;
 
--- Dos empresas grandes y dos pequeñas por cuenta. Dos perfiles por empresa.
-INSERT INTO public.user_company (user_id, company_id, created_by)
-SELECT pg_temp.sample_id(n), pg_temp.sample_id(c), 'test'
-FROM generate_series(1,4000) n
-CROSS JOIN LATERAL (VALUES (1),(2),(3 + n % 998),(3 + (n+13) % 998)) companies(c);
+-- Dos empresas grandes y dos pequeñas por cuenta. Una ficha propia en cada empresa.
+WITH memberships AS (
+    SELECT pg_temp.sample_id(n) AS user_id, pg_temp.sample_id(c) AS company_id,
+           pg_temp.sample_id(12000 + 1000*n + c) AS person_id
+    FROM generate_series(1,4000) n
+    CROSS JOIN LATERAL (VALUES (1),(2),(3 + n % 998),(3 + (n+13) % 998)) companies(c)
+), local_people AS (
+    INSERT INTO public.person (company_id, person_id, person_type, legal_name, created_by)
+    SELECT company_id, person_id, 'N', 'Usuario de prueba', 'test' FROM memberships
+    RETURNING company_id, person_id
+)
+INSERT INTO public.user_company (user_id, company_id, person_id, created_by)
+SELECT m.user_id, m.company_id, m.person_id, 'test'
+FROM memberships m JOIN local_people p USING (company_id, person_id);
 INSERT INTO public.profile (profile_id, company_id, name, created_by)
 SELECT pg_temp.sample_id(n+1000*k), pg_temp.sample_id(n), 'Perfil ' || k, 'test'
 FROM generate_series(1,1000) n CROSS JOIN generate_series(0,1) k;
@@ -50,8 +65,8 @@ SELECT profile_id, permission_id, 'test' FROM public.profile CROSS JOIN public.p
 WHERE code NOT LIKE 'company.access.%' AND code NOT LIKE 'company.hierarchy.%'
    OR (code = 'company.access.assign' AND profile_id <= pg_temp.sample_id(20));
 
-INSERT INTO public.user_session (user_id, company_id, profile_id, token_hash, expires_at, revoked_at)
-SELECT user_id, company_id, profile_id, decode(lpad(to_hex(row_number() OVER ()),64,'0'),'hex'),
+INSERT INTO public.user_session (user_id, session_scope, company_id, profile_id, token_hash, expires_at, revoked_at)
+SELECT user_id, 'COMPANY', company_id, profile_id, decode(lpad(to_hex(row_number() OVER ()),64,'0'),'hex'),
        statement_timestamp() + interval '1 day',
        CASE WHEN row_number() OVER (PARTITION BY user_id ORDER BY company_id, profile_id, k) > 1
             THEN statement_timestamp() END
@@ -63,8 +78,7 @@ FROM public.app_user CROSS JOIN generate_series(1,3) k;
 
 INSERT INTO public.client (company_id, person_id, default_billing_identification_id,
                            billing_address, phone, email, status, created_by)
-SELECT pg_temp.sample_id(CASE WHEN n <= 6000 THEN 1 ELSE 2 + n % 999 END),
-       i.person_id, i.person_identification_id, 'Dirección', '01', n || '@example.test',
+SELECT i.company_id, i.person_id, i.person_identification_id, 'Dirección', '01', n || '@example.test',
        CASE WHEN n % 5 = 0 THEN 'I' ELSE 'A' END, 'test'
 FROM generate_series(1,12000) n JOIN public.person_identification i ON i.person_id = pg_temp.sample_id(n)
 WHERE i.is_primary;

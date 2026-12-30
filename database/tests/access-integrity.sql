@@ -1,6 +1,7 @@
 -- Cada historial se vincula a la cuenta, el acceso o la asignación que le corresponde.
 BEGIN;
 SET LOCAL plpgsql.check_asserts = on;
+\ir fixtures/platform-admin.sql
 
 DO $test$
 DECLARE
@@ -15,8 +16,10 @@ DECLARE
 BEGIN
     SELECT * INTO STRICT a FROM public.register_company(
         '0992000000001', 'Empresa A', 'one@example.test', 'fixture-hash', 'CEDULA', '1200000091', 'Leo', 'Luz');
+    PERFORM public.approve_company(sha256('platform-fixture'), a.company_id);
     SELECT * INTO STRICT b FROM public.register_company(
         '0992000001001', 'Empresa B', 'two@example.test', 'fixture-hash', 'CEDULA', '1200000092', 'Eva', 'Paz');
+    PERFORM public.approve_company(sha256('platform-fixture'), b.company_id);
     SELECT permission_id INTO STRICT read_id FROM public.permission WHERE code = 'user.read';
 
     PERFORM public.record_unknown_login_failure();
@@ -54,8 +57,8 @@ BEGIN
 
     -- La sesión conserva el perfil elegido y no puede combinar dos empresas.
     UPDATE public.app_user SET email_verified_at = clock_timestamp() WHERE user_id IN (a.user_id,b.user_id);
-    INSERT INTO public.user_session (user_id, company_id, profile_id, token_hash, expires_at)
-    VALUES (a.user_id, a.company_id, a.profile_id, hash_a, statement_timestamp() + interval '1 hour')
+    INSERT INTO public.user_session (user_id, session_scope, company_id, profile_id, token_hash, expires_at)
+    VALUES (a.user_id, 'COMPANY', a.company_id, a.profile_id, hash_a, statement_timestamp() + interval '1 hour')
     RETURNING user_session_id INTO session_a;
     ASSERT EXISTS (SELECT FROM nicole_private.active_sessions WHERE user_session_id = session_a);
     BEGIN
@@ -65,33 +68,33 @@ BEGIN
     EXCEPTION WHEN check_violation THEN NULL;
     END;
     BEGIN
-        INSERT INTO public.user_session (user_id, company_id, profile_id, token_hash, expires_at)
-        VALUES (b.user_id, b.company_id, a.profile_id, hash_b, statement_timestamp() + interval '1 hour');
+        INSERT INTO public.user_session (user_id, session_scope, company_id, profile_id, token_hash, expires_at)
+        VALUES (b.user_id, 'COMPANY', b.company_id, a.profile_id, hash_b, statement_timestamp() + interval '1 hour');
         RAISE EXCEPTION 'Se mezclaron empresas en la sesión';
     EXCEPTION WHEN foreign_key_violation THEN NULL;
     END;
     BEGIN
-        INSERT INTO public.user_session (user_id, company_id, profile_id, token_hash, expires_at)
-        VALUES (b.user_id, a.company_id, a.profile_id, hash_b, statement_timestamp() + interval '1 hour');
+        INSERT INTO public.user_session (user_id, session_scope, company_id, profile_id, token_hash, expires_at)
+        VALUES (b.user_id, 'COMPANY', a.company_id, a.profile_id, hash_b, statement_timestamp() + interval '1 hour');
         RAISE EXCEPTION 'Se aceptó un perfil ajeno';
     EXCEPTION WHEN foreign_key_violation THEN NULL;
     END;
     BEGIN
-        INSERT INTO public.user_session (user_id, company_id, profile_id, token_hash, expires_at)
-        VALUES (b.user_id, b.company_id, b.profile_id, hash_a, statement_timestamp() + interval '1 hour');
+        INSERT INTO public.user_session (user_id, session_scope, company_id, profile_id, token_hash, expires_at)
+        VALUES (b.user_id, 'COMPANY', b.company_id, b.profile_id, hash_a, statement_timestamp() + interval '1 hour');
         RAISE EXCEPTION 'Se duplicó la credencial de sesión';
     EXCEPTION WHEN unique_violation THEN NULL;
     END;
-    INSERT INTO public.user_session (user_id, company_id, profile_id, token_hash, created_at, expires_at)
-    VALUES (b.user_id, b.company_id, b.profile_id, hash_b, statement_timestamp() - interval '2 hours',
+    INSERT INTO public.user_session (user_id, session_scope, company_id, profile_id, token_hash, created_at, expires_at)
+    VALUES (b.user_id, 'COMPANY', b.company_id, b.profile_id, hash_b, statement_timestamp() - interval '2 hours',
         statement_timestamp() - interval '1 hour');
     ASSERT NOT EXISTS (SELECT FROM nicole_private.active_sessions WHERE token_hash = hash_b);
     UPDATE public.app_user SET is_blocked = true WHERE user_id = a.user_id;
     ASSERT NOT EXISTS (SELECT FROM nicole_private.active_sessions WHERE user_session_id = session_a);
     UPDATE public.app_user SET is_blocked = false WHERE user_id = a.user_id;
     ASSERT NOT EXISTS (SELECT FROM nicole_private.active_sessions WHERE user_session_id = session_a);
-    INSERT INTO public.user_session (user_id, company_id, profile_id, token_hash, expires_at)
-    VALUES (a.user_id, a.company_id, a.profile_id, decode(repeat('04', 32), 'hex'), statement_timestamp() + interval '1 hour')
+    INSERT INTO public.user_session (user_id, session_scope, company_id, profile_id, token_hash, expires_at)
+    VALUES (a.user_id, 'COMPANY', a.company_id, a.profile_id, decode(repeat('04', 32), 'hex'), statement_timestamp() + interval '1 hour')
     RETURNING user_session_id INTO session_a;
     UPDATE public.user_session SET revoked_at = statement_timestamp(), revoked_by = a.user_id,
         revocation_code = 'LOGOUT' WHERE user_session_id = session_a;

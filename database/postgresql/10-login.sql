@@ -59,9 +59,7 @@ BEGIN
     IF account.requires_new_password OR p_for_password_change THEN
         purpose := 'PASSWORD_CHANGE';
     ELSE
-        IF NOT EXISTS (SELECT FROM nicole_private.active_user_profiles WHERE user_id = account.user_id) THEN
-            RETURN 'NO_ACCESS';
-        END IF;
+        -- El mismo comprobante acredita la apertura personal si la lista queda vacía.
         purpose := 'SELECT_PROFILE';
     END IF;
     PERFORM nicole_private.issue_account_token(account.user_id, purpose, p_token_hash);

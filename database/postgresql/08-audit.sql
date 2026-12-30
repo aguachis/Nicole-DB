@@ -21,14 +21,14 @@ BEGIN
 
     IF TG_TABLE_NAME = 'user_company' THEN
         IF operation IS NOT NULL THEN
-            INSERT INTO public.user_company_audit (user_id, company_id, operation_code, actor)
-            VALUES (NEW.user_id, NEW.company_id, operation, responsible);
+            INSERT INTO public.user_company_audit (user_id, company_id, operation_code, reason, actor)
+            VALUES (NEW.user_id, NEW.company_id, operation, NEW.access_reason, responsible);
         END IF;
         -- Estado y bloqueo son independientes. Una sentencia puede cambiar ambos.
         IF NEW.is_blocked <> coalesce(OLD.is_blocked, false) THEN
-            INSERT INTO public.user_company_audit (user_id, company_id, operation_code, actor)
+            INSERT INTO public.user_company_audit (user_id, company_id, operation_code, reason, actor)
             VALUES (NEW.user_id, NEW.company_id, CASE WHEN NEW.is_blocked THEN 'BLOCK' ELSE 'UNBLOCK' END,
-                    responsible);
+                    NEW.access_reason, responsible);
         END IF;
     ELSIF operation IS NOT NULL AND TG_TABLE_NAME = 'user_profile' THEN
         INSERT INTO public.user_profile_audit (user_id, company_id, profile_id, operation_code, actor)
@@ -37,6 +37,10 @@ BEGIN
         SELECT company_id INTO STRICT tenant FROM public.profile WHERE profile_id = NEW.profile_id;
         INSERT INTO public.profile_permission_audit (company_id, profile_id, permission_id, operation_code, actor)
         VALUES (tenant, NEW.profile_id, NEW.permission_id, operation, responsible);
+    ELSIF operation IS NOT NULL AND TG_TABLE_NAME = 'profile_delegation' THEN
+        INSERT INTO public.profile_delegation_audit (
+            company_id, grantor_profile_id, target_profile_id, operation_code, actor
+        ) VALUES (NEW.company_id, NEW.grantor_profile_id, NEW.target_profile_id, operation, responsible);
     END IF;
     RETURN NULL;
 END;
@@ -53,6 +57,10 @@ FOR EACH ROW EXECUTE FUNCTION nicole_private.audit_assignment();
 
 CREATE OR REPLACE TRIGGER audit_profile_permission
 AFTER INSERT OR UPDATE OF status ON public.profile_permission
+FOR EACH ROW EXECUTE FUNCTION nicole_private.audit_assignment();
+
+CREATE OR REPLACE TRIGGER audit_profile_delegation
+AFTER INSERT OR UPDATE OF status ON public.profile_delegation
 FOR EACH ROW EXECUTE FUNCTION nicole_private.audit_assignment();
 
 -- Se registran los cambios de la cuenta, sin copiar correos, claves ni huellas.
@@ -99,8 +107,8 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, 
 AS $$
 BEGIN
     IF NEW.revoked_at IS NOT NULL AND OLD.revoked_at IS NULL THEN
-        INSERT INTO public.user_security_audit (user_id, company_id, operation_code, actor)
-        VALUES (NEW.user_id, NEW.company_id, coalesce(NEW.revocation_code, 'SESSION_REVOKED'),
+        INSERT INTO public.user_security_audit (user_id, company_id, profile_id, operation_code, actor)
+        VALUES (NEW.user_id, NEW.company_id, NEW.profile_id, coalesce(NEW.revocation_code, 'SESSION_REVOKED'),
                 coalesce(NEW.revoked_by::text, session_user::text));
     END IF;
     RETURN NULL;
@@ -134,6 +142,47 @@ AFTER INSERT OR UPDATE OF used_at ON public.account_token
 FOR EACH ROW WHEN (NEW.purpose = 'PASSWORD_RESET')
 EXECUTE FUNCTION nicole_private.audit_password_reset();
 
+CREATE OR REPLACE FUNCTION nicole_private.audit_person_update()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    prev jsonb := '{}'::jsonb;
+    curr jsonb := '{}'::jsonb;
+    responsible text := CASE WHEN NEW.updated_by ~ '[^[:space:]]' THEN NEW.updated_by ELSE session_user::text END;
+BEGIN
+    IF NEW.first_name IS DISTINCT FROM OLD.first_name THEN
+        prev := prev || jsonb_build_object('first_name', OLD.first_name);
+        curr := curr || jsonb_build_object('first_name', NEW.first_name);
+    END IF;
+    IF NEW.middle_name IS DISTINCT FROM OLD.middle_name THEN
+        prev := prev || jsonb_build_object('middle_name', OLD.middle_name);
+        curr := curr || jsonb_build_object('middle_name', NEW.middle_name);
+    END IF;
+    IF NEW.last_name IS DISTINCT FROM OLD.last_name THEN
+        prev := prev || jsonb_build_object('last_name', OLD.last_name);
+        curr := curr || jsonb_build_object('last_name', NEW.last_name);
+    END IF;
+    IF NEW.legal_name IS DISTINCT FROM OLD.legal_name THEN
+        prev := prev || jsonb_build_object('legal_name', OLD.legal_name);
+        curr := curr || jsonb_build_object('legal_name', NEW.legal_name);
+    END IF;
+    IF NEW.trade_name IS DISTINCT FROM OLD.trade_name THEN
+        prev := prev || jsonb_build_object('trade_name', OLD.trade_name);
+        curr := curr || jsonb_build_object('trade_name', NEW.trade_name);
+    END IF;
+    IF prev <> '{}'::jsonb THEN
+        INSERT INTO public.person_audit (company_id, person_id, operation_code, actor, previous_values, new_values)
+        VALUES (NEW.company_id, NEW.person_id, 'UPDATE', responsible, prev, curr);
+    END IF;
+    RETURN NULL;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION nicole_private.audit_person_update FROM PUBLIC;
+
+CREATE OR REPLACE TRIGGER audit_person_update
+AFTER UPDATE OF first_name, middle_name, last_name, legal_name, trade_name ON public.person
+FOR EACH ROW EXECUTE FUNCTION nicole_private.audit_person_update();
+
 -- Por sentencia para cubrir también TRUNCATE y operaciones sin filas afectadas.
 CREATE OR REPLACE FUNCTION nicole_private.protect_audit()
 RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
@@ -143,6 +192,18 @@ BEGIN
 END;
 $$;
 REVOKE EXECUTE ON FUNCTION nicole_private.protect_audit FROM PUBLIC;
+
+CREATE OR REPLACE TRIGGER protect_audit
+BEFORE UPDATE OR DELETE OR TRUNCATE ON public.person_audit
+FOR EACH STATEMENT EXECUTE FUNCTION nicole_private.protect_audit();
+
+CREATE OR REPLACE TRIGGER protect_audit
+BEFORE UPDATE OR DELETE OR TRUNCATE ON public.profile_delegation_audit
+FOR EACH STATEMENT EXECUTE FUNCTION nicole_private.protect_audit();
+
+CREATE OR REPLACE TRIGGER protect_audit
+BEFORE UPDATE OR DELETE OR TRUNCATE ON public.company_invitation_history
+FOR EACH STATEMENT EXECUTE FUNCTION nicole_private.protect_audit();
 
 CREATE OR REPLACE TRIGGER protect_audit
 BEFORE UPDATE OR DELETE OR TRUNCATE ON public.company_hierarchy_audit
@@ -162,4 +223,8 @@ FOR EACH STATEMENT EXECUTE FUNCTION nicole_private.protect_audit();
 
 CREATE OR REPLACE TRIGGER protect_audit
 BEFORE UPDATE OR DELETE OR TRUNCATE ON public.user_security_audit
+FOR EACH STATEMENT EXECUTE FUNCTION nicole_private.protect_audit();
+
+CREATE OR REPLACE TRIGGER protect_audit
+BEFORE UPDATE OR DELETE OR TRUNCATE ON public.company_approval
 FOR EACH STATEMENT EXECUTE FUNCTION nicole_private.protect_audit();

@@ -1,6 +1,6 @@
 # Integracion API - Registro Inicial
 
-> En PostgreSQL usa [`public.register_company`](../../../postgresql/README.md) con la semilla de 18 permisos. La firma y los resultados de `dbo.P_Auth_Register` que se presentan aquí corresponden a SQL Server.
+> En PostgreSQL usa [`public.register_company`](../../../postgresql/README.md) con la [semilla de 23 permisos](../../../seeds/01-seed-base-permissions.sql) y 19 códigos previstos para `ADMIN`. La firma y los resultados de `dbo.P_Auth_Register` que se presentan aquí corresponden a SQL Server.
 
 ## Endpoint
 

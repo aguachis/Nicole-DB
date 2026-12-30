@@ -1,10 +1,13 @@
 CREATE TABLE public.app_user (
     user_id uuid NOT NULL DEFAULT uuidv7(),
-    person_id uuid NOT NULL,
+    first_name varchar(200) NOT NULL,
+    middle_name varchar(80),
+    last_name varchar(80) NOT NULL,
     password_hash varchar(500) NOT NULL,
     credential_version uuid NOT NULL DEFAULT gen_random_uuid(),
     email varchar(150) NOT NULL,
     email_verified_at timestamptz(3),
+    phone varchar(50),
     last_login_at timestamptz(3),
     password_changed_at timestamptz(3),
     failed_login_attempts integer NOT NULL DEFAULT 0,
@@ -20,13 +23,11 @@ CREATE TABLE public.app_user (
 
     CONSTRAINT pk_app_user
         PRIMARY KEY (user_id),
-    CONSTRAINT uq_app_user_person
-        UNIQUE (person_id),
+    CONSTRAINT ck_app_user_names
+        CHECK (first_name ~ '[^[:space:]]' AND last_name ~ '[^[:space:]]'
+               AND (middle_name IS NULL OR middle_name ~ '[^[:space:]]')),
     CONSTRAINT uq_app_user_email
         UNIQUE (email),
-    CONSTRAINT fk_app_user_person
-        FOREIGN KEY (person_id)
-        REFERENCES public.person (person_id),
     CONSTRAINT fk_app_user_status
         FOREIGN KEY (status)
         REFERENCES public.entity_status (status_code),
@@ -35,6 +36,8 @@ CREATE TABLE public.app_user (
     -- El registro normaliza el correo antes de insertarlo. La clave única usa ese mismo valor.
     CONSTRAINT ck_app_user_email
         CHECK (email = lower(email) AND email ~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'),
+    CONSTRAINT ck_app_user_phone_not_blank
+        CHECK (phone ~ '[^[:space:]]'),
     CONSTRAINT ck_app_user_password_hash_not_blank
         CHECK (password_hash ~ '[^[:space:]]')
 );

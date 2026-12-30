@@ -369,7 +369,7 @@ La accion se permite solo si el perfil asignado directamente al usuario esta act
 
 ## Permisos iniciales
 
-La [semilla de permisos](../../seeds/01-seed-base-permissions.sql) define los 18 códigos de los cinco módulos. Consulta el [resumen por módulo](../../README-bootstrap.md#permisos-iniciales) para preparar una base PostgreSQL.
+La [semilla de permisos](../../seeds/01-seed-base-permissions.sql) define los 23 códigos de los cinco módulos. Consulta el [resumen por módulo](../../README-bootstrap.md#permisos-iniciales) para preparar una base PostgreSQL.
 
 ## Perfiles iniciales sugeridos
 

@@ -36,12 +36,12 @@ CREATE TABLE public.client (
         FOREIGN KEY (company_id)
         REFERENCES public.company (company_id),
     CONSTRAINT fk_client_person
-        FOREIGN KEY (person_id)
-        REFERENCES public.person (person_id),
+        FOREIGN KEY (company_id, person_id)
+        REFERENCES public.person (company_id, person_id),
     CONSTRAINT fk_client_status
         FOREIGN KEY (status)
         REFERENCES public.entity_status (status_code),
     CONSTRAINT fk_client_billing_identity
-        FOREIGN KEY (default_billing_identification_id, person_id)
-        REFERENCES public.person_identification (person_identification_id, person_id)
+        FOREIGN KEY (company_id, person_id, default_billing_identification_id)
+        REFERENCES public.person_identification (company_id, person_id, person_identification_id)
 );

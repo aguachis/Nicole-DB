@@ -1,6 +1,6 @@
 # Instalación de Nicole en PostgreSQL
 
-Los [scripts individuales](tables/) crean las [24 tablas](../TABLAS_PROYECTO.md) en el esquema `public` de una base vacía. Requieren PostgreSQL 18 o posterior por el uso de `uuidv7()` y `RETURNING OLD`. La creación de la base se realiza por separado.
+Los [scripts individuales](tables/) crean las [33 tablas](../TABLAS_PROYECTO.md) en el esquema `public` de una base vacía. Requieren PostgreSQL 18 o posterior por el uso de `uuidv7()` y `RETURNING OLD`. La creación de la base se realiza por separado.
 
 ## Conexión local en Windows
 
@@ -41,18 +41,18 @@ createdb -h 127.0.0.1 -p 5433 -U postgres -O nicole_owner nicole_db
 
 En pgAdmin, ejecuta primero los scripts de [tables/](tables/) en orden numérico y después el archivo de índices del paso 6.
 
-1. Del `00` al `03` se crean los estados, tipos, provincias, cantones y personas. Ejecuta ambos archivos `02` antes de los dos archivos `03`.
-2. Del `04` al `06` se crean las empresas, sucursales y puntos de emisión.
+1. Del `00` al `03` se crean los estados, tipos, provincias, cantones y personas. Ejecuta los cuatro archivos `02` antes de los tres archivos `03`. Así se crean `taxpayer_type` y `tax_regime` antes de `taxpayer_type_regime` y de `company`.
+2. Del `04` al `06` se crean las empresas, sucursales y puntos de emisión. El script `04` completa la FK de `person.company_id` al existir ambas tablas. El representante se enlaza a una ficha de esa misma empresa.
 3. Ejecuta los dos archivos `07` en orden alfabético, primero `app_user` y luego `user_company`. Del `08` al `12` se crean perfiles, permisos, asignaciones y auditoría.
 4. Del `13` al `17` se crean las identificaciones y los historiales de jerarquía, seguridad, permisos y accesos por empresa.
-5. Del `18` al `20` se crean las sesiones, los tokens de cuenta de un solo uso y los clientes.
-6. Ejecuta [02-recommended-indexes.sql](tables/indexes/02-recommended-indexes.sql) para crear los 15 índices secundarios. Las 24 tablas ya incluyen los 49 índices de claves primarias y unicidad. Consulta la [guía de índices](tables/indexes/README.md) para verificar la instalación.
+5. Del `18` al `20` se crean las sesiones, los tokens de cuenta de un solo uso y los clientes. Del `21` al `24` se crean los catálogos y asignaciones de plataforma, la aprobación de empresa y la auditoría local de personas (`person_audit`).
+6. Ejecuta [02-recommended-indexes.sql](tables/indexes/02-recommended-indexes.sql) para crear los 13 índices secundarios. Las 33 tablas ya incluyen los 63 índices de claves primarias y unicidad. Consulta la [guía de índices](tables/indexes/README.md) para verificar la instalación.
 
 Para crear las tablas y los índices en una sola transacción desde PowerShell, ejecuta este bloque en la raíz del repositorio con permiso de creación en `public`.
 
 ```powershell
 $scripts = Get-ChildItem -LiteralPath database/tables -File -Filter '*-create-table-*.sql' | Sort-Object Name
-if ($scripts.Count -ne 24) { throw 'Se esperaban 24 scripts de tablas.' }
+if ($scripts.Count -ne 33) { throw 'Se esperaban 33 scripts de tablas.' }
 $archivos = foreach ($scriptSql in $scripts) {
     '-f'
     $scriptSql.FullName
@@ -72,7 +72,7 @@ $env:PGCLIENTENCODING = 'UTF8'
 & "$pgBin\psql.exe" -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U nicole_owner -d nicole_db -f database/seeds/00-seed-base-catalogs.sql
 ```
 
-En una base vacía se insertan 2 estados, 5 tipos de identificación y 3 tipos de persona en una transacción. Al repetir la carga se conservan las filas con la misma clave primaria. Si un código o nombre único pertenece a otra clave, la carga falla y se revierte.
+La transacción inserta 2 estados, 5 tipos de identificación, 3 tipos de persona, 2 tipos de contribuyente y 4 regímenes antes de cargar los 6 pares tributarios compatibles. Al repetirla se conservan las filas existentes por clave y los regímenes por código, incluido su UUID original. Un conflicto de nombre con otra clave revierte la carga.
 
 ## Permisos iniciales
 
@@ -86,13 +86,14 @@ La semilla inserta los códigos faltantes en `public.permission` en una transacc
 
 | Módulo | Cantidad inicial | Acciones |
 | --- | ---: | --- |
-| `company` | 6 | `read`, `update`, `access.assign`, `access.revoke`, `hierarchy.read`, `hierarchy.manage` |
+| `company` | 7 | `read`, `setup`, `update`, `access.assign`, `access.revoke`, `hierarchy.read`, `hierarchy.manage` |
 | `user` | 4 | `read`, `create`, `update`, `deactivate` |
 | `profile` | 5 | `read`, `create`, `update`, `assign`, `revoke` |
 | `permission` | 2 | `read`, `assign` |
+| `person` | 1 | `update` |
 | `client` | 5 | `read`, `create`, `update`, `deactivate`, `reactivate` |
 
-La semilla deja 22 permisos y ninguna asignación. Los perfiles existentes conservan sus permisos. El registro asigna a `ADMIN` los códigos activos de los 18 originales. Los cuatro corporativos requieren asignación explícita según la [guía de acceso](postgresql/corporate.md). Puedes revisar el catálogo desde pgAdmin.
+La semilla deja 24 permisos del ERP sin asignar a perfiles. En el catálogo de plataforma vincula los dos permisos de listado y aprobación a `SUPERADMIN`. Ninguna cuenta recibe ese rol automáticamente. Ver [aprovisionamiento](postgresql/platform.md). Los perfiles existentes conservan sus permisos. El registro asigna a `ADMIN` `company.setup`, `person.update` y los códigos activos de los 18 originales. Los cuatro corporativos requieren asignación explícita según la [guía de acceso](postgresql/corporate.md). Puedes revisar el catálogo desde pgAdmin.
 
 ```sql
 SELECT module_code, code, name, status
@@ -112,12 +113,12 @@ La semilla usa los datos de [CONALI y el Ministerio de Gobierno del Ecuador](htt
 
 ## Funciones de PostgreSQL
 
-Después de las tres semillas ejecuta como propietario los once archivos SQL de [postgresql/](postgresql/) del `01` al `11` en una transacción. El orden es autorización, identificaciones, personas, registro, clientes, acceso por empresa, jerarquía, auditoría, tokens, inicio de sesión y sesiones. Usa este bloque desde la raíz del repositorio con las variables de conexión locales.
+Después de las tres semillas ejecuta como propietario los trece archivos SQL de [postgresql/](postgresql/) del `01` al `13` en una transacción. El orden es autorización, identificaciones, personas, registro, clientes, acceso por empresa, jerarquía, auditoría, tokens, inicio de sesión, sesiones, [configuración de empresa](postgresql/company-setup.md) y [administración de plataforma](postgresql/platform.md). Usa este bloque desde la raíz del repositorio con las variables de conexión locales.
 
 ```powershell
 $env:PGCLIENTENCODING = 'UTF8'
 $partes = Get-ChildItem -LiteralPath database/postgresql -File -Filter '*.sql' | Sort-Object Name
-if ($partes.Count -ne 11) { throw 'Se esperaban 11 archivos de funciones.' }
+if ($partes.Count -ne 13) { throw 'Se esperaban 13 archivos de funciones.' }
 $funciones = foreach ($parte in $partes) {
     '-f'
     $parte.FullName
@@ -126,7 +127,7 @@ $funciones = foreach ($parte in $partes) {
 if ($LASTEXITCODE) { throw 'Falló la instalación de funciones.' }
 ```
 
-La operación crea el esquema interno `nicole_private`, las vistas de cuentas, perfiles y sesiones activos, las funciones y los triggers de validación y auditoría. Instala el lote completo antes de registrar datos. Las funciones de acceso dependen de los [triggers del archivo 08](postgresql/08-audit.sql) para escribir los historiales.
+La operación crea el esquema interno `nicole_private`, las vistas de cuentas, perfiles, permisos y sesiones, las funciones y los triggers de validación y auditoría. Instala el lote completo antes de registrar datos. Las funciones de acceso dependen de los [triggers del archivo 08](postgresql/08-audit.sql) para escribir los historiales. La instalación deja 33 tablas, 303 columnas, 76 índices, 24 triggers de aplicación y 38 funciones de servicio (2 de registro, 15 de autenticación y 21 de API).
 
 ## Permisos de conexión del backend
 
@@ -149,11 +150,12 @@ La [guía de autenticación](postgresql/authentication.md) detalla la verificaci
 
 - Los nombres usan minúsculas y guiones bajos. Las claves UUID se generan con `uuidv7()` y las claves numéricas autogeneradas usan `bigint GENERATED ALWAYS AS IDENTITY`.
 - Los campos de fecha y hora usan `timestamptz`. La instancia local muestra la hora de `America/Guayaquil`.
-- En `person_identification` la identificación normalizada se calcula al guardar, convirtiendo a mayúsculas y quitando espacios, guiones y puntos. Su valor es único por tipo de identificación.
-- En `company` la identificación es un RUC único de 13 dígitos. El ambiente inicial es `TEST` y también se admite `PROD`. Los valores predeterminados de moneda, zona horaria e idioma son `USD`, `America/Guayaquil` y `es`. La moneda requiere tres letras mayúsculas y el idioma dos o tres minúsculas.
-- Los códigos de establecimiento y punto de emisión se guardan sin espacios. El cantón de la sucursal es opcional. El campo `company_branch.canton_code` referencia a `canton`, donde los dos primeros dígitos del código determinan la provincia.
+- En `person_identification` la identificación normalizada se calcula al guardar, convirtiendo a mayúsculas y quitando espacios, guiones y puntos. Su valor es único dentro de cada empresa y tipo de identificación.
+- En `company` la identificación es un RUC único de 13 dígitos. El ambiente inicial es `TEST` y también se admite `PROD`. La moneda y el idioma se fijan en `USD` y `es`. Se admite `America/Guayaquil` por defecto o `Pacific/Galapagos`. La configuración exige el par tributario compatible y sus respuestas explícitas.
+- Cada empresa debe tener una única sucursal matriz activa al confirmar la transacción. El índice parcial de [sucursales](tables/05-create-table-company-branch.sql) garantiza la unicidad y los triggers de [registro](postgresql/04-registration.sql) comprueban su existencia.
+- Los códigos de establecimiento y punto de emisión se guardan como tres dígitos. Las direcciones admiten 500 caracteres. La matriz requiere un cantón activo al finalizar. El campo `company_branch.canton_code` referencia a `canton`, donde los dos primeros dígitos del código determinan la provincia.
 - Las claves compuestas exigen una vinculación de la cuenta y un perfil de la misma empresa. La identificación de facturación debe pertenecer a la persona del cliente.
-- Cada persona puede tener una sola cuenta global, incluso si está inactiva. El registro guarda el correo en minúsculas y sin espacios. La tabla exige ese formato y la unicidad del correo. Los nombres de perfil conservan su escritura y son únicos por empresa al comparar `lower(name)`.
+- La cuenta es global. Cada `user_company` referencia su ficha local. El índice `uq_user_company_active_person` reserva la ficha a una cuenta mientras el vínculo siga activo, incluso bloqueado. El registro guarda el correo en minúsculas y sin espacios. La tabla exige ese formato y la unicidad del correo. Los nombres de perfil conservan su escritura y son únicos por empresa al comparar `lower(name)`.
 - Los códigos de identificación se escriben en mayúsculas y los permisos en minúsculas. El módulo de cada permiso debe coincidir con la parte anterior al primer punto.
 
-Los cinco historiales rechazan modificaciones, borrados y vaciados. La jerarquía impide ciclos directos e indirectos. Los scripts de SQL Server de `triggers/` quedan fuera de la instalación.
+Los siete historiales rechazan modificaciones, borrados y vaciados. La jerarquía impide ciclos directos e indirectos. Los scripts de SQL Server de `triggers/` quedan fuera de la instalación.

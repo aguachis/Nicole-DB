@@ -1,5 +1,6 @@
 CREATE TABLE public.person_identification (
     person_identification_id bigint GENERATED ALWAYS AS IDENTITY CONSTRAINT pk_person_identification PRIMARY KEY,
+    company_id uuid NOT NULL,
     person_id uuid NOT NULL,
     identification_type_id char(2) NOT NULL,
     identification varchar(20) NOT NULL,
@@ -15,8 +16,8 @@ CREATE TABLE public.person_identification (
     CONSTRAINT ck_person_identification_normalized
         CHECK (normalized_identification ~ '^[A-Z0-9]+$'),
     CONSTRAINT fk_person_identification_person
-        FOREIGN KEY (person_id)
-        REFERENCES public.person (person_id),
+        FOREIGN KEY (company_id, person_id)
+        REFERENCES public.person (company_id, person_id),
     CONSTRAINT fk_person_identification_type
         FOREIGN KEY (identification_type_id)
         REFERENCES public.identification_type (identification_type_id),
@@ -27,10 +28,10 @@ CREATE TABLE public.person_identification (
         FOREIGN KEY (updated_by_user_id)
         REFERENCES public.app_user (user_id),
     CONSTRAINT uq_person_identification_type_normalized
-        UNIQUE (identification_type_id, normalized_identification),
+        UNIQUE (company_id, identification_type_id, normalized_identification),
     CONSTRAINT uq_person_identification_id_person
-        UNIQUE (person_identification_id, person_id)
+        UNIQUE (company_id, person_id, person_identification_id)
 );
 
 CREATE UNIQUE INDEX ux_person_identification_one_primary_per_person
-    ON public.person_identification (person_id) WHERE is_primary;
+    ON public.person_identification (company_id, person_id) WHERE is_primary;

@@ -32,4 +32,25 @@ INSERT INTO public.person_type (
     ('P', 'Persona pública', 'Entidad pública', 'A')
 ON CONFLICT (person_type_id) DO NOTHING;
 
+INSERT INTO public.taxpayer_type (taxpayer_type_id, name, description) VALUES
+    ('N', 'Persona natural', 'Contribuyente persona natural'),
+    ('S', 'Sociedad', 'Contribuyente sociedad')
+ON CONFLICT (taxpayer_type_id) DO NOTHING;
+
+INSERT INTO public.tax_regime (code, name) VALUES
+    ('GENERAL', 'Régimen general'),
+    ('RIMPE_NP', 'RIMPE Negocio Popular'),
+    ('RIMPE_EM', 'RIMPE Emprendedor'),
+    ('SIMPLIFIED', 'Régimen simplificado de sociedades')
+ON CONFLICT (code) DO NOTHING;
+
+INSERT INTO public.taxpayer_type_regime (taxpayer_type_id, tax_regime_id)
+SELECT pair.type_id, r.tax_regime_id
+FROM (VALUES
+    ('N', 'GENERAL'), ('N', 'RIMPE_EM'), ('N', 'RIMPE_NP'),
+    ('S', 'GENERAL'), ('S', 'RIMPE_EM'), ('S', 'SIMPLIFIED')
+) AS pair(type_id, code)
+JOIN public.tax_regime r USING (code)
+ON CONFLICT (taxpayer_type_id, tax_regime_id) DO NOTHING;
+
 COMMIT;

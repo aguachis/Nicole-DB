@@ -5,14 +5,14 @@ AS $$
 BEGIN
     -- Un cambio de contacto conserva la identificación histórica. Reactivar sí exige validarla.
     IF TG_OP = 'UPDATE' AND (NEW.status = OLD.status OR NEW.status = 'I')
-       AND (NEW.person_id, NEW.default_billing_identification_id)
-           IS NOT DISTINCT FROM (OLD.person_id, OLD.default_billing_identification_id) THEN
+       AND (NEW.company_id, NEW.person_id, NEW.default_billing_identification_id)
+           IS NOT DISTINCT FROM (OLD.company_id, OLD.person_id, OLD.default_billing_identification_id) THEN
         RETURN NEW;
     END IF;
     PERFORM FROM public.person_identification i
-    JOIN public.person p USING (person_id)
+    JOIN public.person p USING (company_id, person_id)
     JOIN public.identification_type t USING (identification_type_id)
-    WHERE i.person_identification_id = NEW.default_billing_identification_id
+    WHERE i.company_id = NEW.company_id AND i.person_identification_id = NEW.default_billing_identification_id
       AND p.person_id = NEW.person_id AND p.status = 'A'
       AND t.status = 'A' AND t.is_billing_allowed
     FOR SHARE OF i, p, t;
@@ -26,7 +26,7 @@ $$;
 REVOKE EXECUTE ON FUNCTION nicole_private.check_client_billing FROM PUBLIC;
 
 CREATE OR REPLACE TRIGGER check_client_billing
-BEFORE INSERT OR UPDATE OF default_billing_identification_id, person_id, status
+BEFORE INSERT OR UPDATE OF company_id, default_billing_identification_id, person_id, status
 ON public.client FOR EACH ROW EXECUTE FUNCTION nicole_private.check_client_billing();
 
 CREATE OR REPLACE FUNCTION public.create_client(
@@ -35,7 +35,7 @@ CREATE OR REPLACE FUNCTION public.create_client(
     p_person_id uuid DEFAULT NULL, p_default_billing_identification_id bigint DEFAULT NULL,
     p_type_code text DEFAULT NULL, p_identification text DEFAULT NULL, p_person_type text DEFAULT NULL,
     p_first_name text DEFAULT NULL, p_middle_name text DEFAULT NULL, p_last_name text DEFAULT NULL,
-    p_legal_name text DEFAULT NULL, p_trade_name text DEFAULT NULL, p_person_phone text DEFAULT NULL,
+    p_legal_name text DEFAULT NULL, p_trade_name text DEFAULT NULL,
     p_credit_limit numeric DEFAULT NULL, p_payment_term_days integer DEFAULT NULL,
     p_accounts_receivable text DEFAULT NULL, p_remarks text DEFAULT NULL
 ) RETURNS TABLE (client_id uuid, person_id uuid, default_billing_identification_id bigint)
@@ -49,13 +49,13 @@ BEGIN
         END IF;
         SELECT r.person_id, r.person_identification_id INTO person_id, default_billing_identification_id
         FROM nicole_private.resolve_or_create_person(
-            p_type_code, p_identification, p_person_type, p_user_id::text, p_user_id,
-            p_first_name, p_middle_name, p_last_name, p_legal_name, p_trade_name, p_person_phone
+            p_company_id, p_type_code, p_identification, p_person_type, p_user_id::text, p_user_id,
+            p_first_name, p_middle_name, p_last_name, p_legal_name, p_trade_name
         ) r;
     ELSE
         IF p_default_billing_identification_id IS NULL OR num_nonnulls(
             p_type_code, p_identification, p_person_type, p_first_name, p_middle_name,
-            p_last_name, p_legal_name, p_trade_name, p_person_phone
+            p_last_name, p_legal_name, p_trade_name
         ) > 0 THEN
             RAISE EXCEPTION 'Indique solo la persona existente y su identificación facturable'
                 USING ERRCODE = 'N1001';

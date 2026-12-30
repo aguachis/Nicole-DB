@@ -2,35 +2,29 @@
 
 ## Instalación inicial
 
-La [guía de instalación de PostgreSQL](../../README-bootstrap.md) cubre las tablas, las semillas y las funciones. Para registro de empresas, alta de usuarios, identidades y clientes usa los [contratos de PostgreSQL](../../postgresql/README.md). Los nombres `P_*` de esta página corresponden a SQL Server.
+La [guía de instalación de PostgreSQL](../../README-bootstrap.md) cubre las tablas, las semillas y las funciones. Para registro de empresas, alta de usuarios, identidades y clientes usa los [contratos de PostgreSQL](../../postgresql/README.md). Los procedimientos `P_*` de los documentos históricos corresponden a SQL Server.
 
 El [catálogo de permisos](../../seeds/01-seed-base-permissions.sql) es global. Usa `permission.code` como identificador estable. La desactivación usa `user.deactivate` y `client.deactivate`. Para las asignaciones de perfiles a usuarios, distingue `profile.assign` de `profile.revoke`. Para reemplazar los permisos de un perfil se requiere `permission.assign`, incluso si la lista queda vacía.
 
-El registro de empresa debe consultar los permisos iniciales ya cargados y asignar al perfil `ADMIN` únicamente los códigos previstos y activos. El backend debe obtener el usuario, la empresa y el perfil activo de la sesión autenticada. Los procedimientos de referencia siguen en T-SQL.
+El registro de empresa debe consultar los permisos iniciales ya cargados y asignar al perfil `ADMIN` únicamente los códigos previstos y activos. Usa el [contrato de sesión](../../postgresql/authentication.md) para identificar al usuario. Solo `COMPANY` aporta empresa y perfil a las llamadas del ERP. `PERSONAL` permite mantener la autenticación sin permisos empresariales. Las [operaciones globales](../../postgresql/platform.md) verifican la sesión personal mediante su huella. Atiende `must_update` antes de [configurar la empresa](../../postgresql/company-setup.md). Una empresa nueva queda fuera del selector hasta su aprobación. Durante el pendiente de configuración solo se permite `company.setup` en el perfil autorizado. Los procedimientos de referencia siguen en T-SQL.
 
 ## Modelo de identidad y clientes
 
-Cada `AppUser` pertenece a una sola empresa tenant (`CompanyId`). Sus perfiles se asignan mediante `UserProfile`, cuyas FKs compuestas garantizan que todos pertenecen a esa misma empresa. Despues de validar las credenciales, el usuario elige un perfil activo para la sesion; las autorizaciones usan solo ese perfil y no combinan permisos. La empresa se obtiene de la identidad autenticada y nunca se acepta como tenant arbitrario desde el cliente.
+Una cuenta `app_user` tiene nombres y correo de acceso propios. El correo normalizado es único. `user_company` identifica la ficha por `(company_id, person_id)` y admite una cuenta activa por ficha local. El backend deriva actor, empresa y perfil de la sesión y autoriza con los permisos de ese perfil.
 
-| Tabla | Propiedad | Función |
+| Tabla | Ámbito | Función |
 | --- | --- | --- |
-| `Person` | Global | Persona natural, jurídica o pública (`N`/`J`/`P`), nombre legal y nombre comercial y teléfono global opcionales. |
-| `PersonIdentification` | Global | Identidad única por tipo y valor normalizado. |
-| `Client` | Tenant | Relación comercial y datos de contacto de una `Company` con una `Person`. |
+| `person` | Empresa | Persona natural, jurídica o pública (`N`/`J`/`P`), con nombre legal obligatorio y nombre comercial opcional. |
+| `person_identification` | Empresa | Documento único por empresa, tipo y valor normalizado. |
+| `client` | Empresa | Relación comercial con contacto obligatorio y condiciones propias. |
 
-El backend siempre usa `UserId` y `CompanyId` de la sesión. La resolución exige `client.create`, el alta exige `client.create`, el cambio exige `client.update`, la baja exige `client.deactivate` y la reactivación exige `client.reactivate`.
-
-`P_Person_ResolveIdentification` busca primero el maestro global por tipo y valor exactos. Si devuelve ausencia, el backend puede consultar un servicio externo y mostrar una sugerencia editable; SQL no realiza HTTP y no conserva datos técnicos ni tributarios de esa consulta.
-
-`P_Client_Create` recibe una persona existente o datos manuales confirmados. En el segundo caso crea `Person`, `PersonIdentification` y `Client` atómicamente. `P_Client_Update` y `P_Client_Deactivate` solo modifican la relación comercial de la empresa activa.
-
-Los contratos de identificación usan `IdentificationType.Code`, no `IdentificationTypeId`. `P_Identification_ValidateInput` aplica en registro, usuarios y clientes una regla única: tipo con `Status = 'A'`, valor normalizado dentro de rango, solo-numérico cuando corresponda y compatible con `PersonType`. Un tipo inactivo se conserva para historia, pero no se admite para nuevas identidades ni como selección de facturación.
+El backend consulta `resolve_person` antes del alta. Si no hay coincidencia local de cédula o RUC consulta el servicio externo. Si no hay resultado permite ingreso manual. PostgreSQL valida el tipo y formato con `validate_identification`. El alta y la resolución exigen `client.create`. La edición comercial, la desactivación y la reactivación requieren `client.update`, `client.deactivate` y `client.reactivate` respectivamente.
 
 ## Relaciones críticas
 
-- `PersonIdentification` es global y única por tipo más identificación normalizada.
-- `Client.CompanyId` delimita los contactos y condiciones comerciales.
-- `Client(DefaultBillingIdentificationId, PersonId)` prueba que la identificación facturable pertenece a la persona del cliente.
-- `Client(ClientId, CompanyId)` queda disponible para una futura FK compuesta de factura.
+- `user_company`, `company.representative_id` y `client` referencian personas de su misma empresa. Ninguna operación busca un documento en otras empresas.
+- `client (company_id, person_id, default_billing_identification_id)` garantiza que el documento de facturación pertenece a la ficha de esa empresa.
+- `client (client_id, company_id)` permite una futura referencia compuesta desde la factura.
+- `register_company_for_user` devuelve un nuevo `person_id` con el mismo `user_id`. En el primer `assign_company_access` se informa el documento confirmado para la empresa de destino. Ver [registro y vinculaciones](../../postgresql/corporate.md).
 
-La identificación visible y normalizada admite hasta 20 caracteres. `P` utiliza `AllowsLegalEntity`; la dirección, correo y condiciones comerciales pertenecen a `Client` por empresa. En una base nueva se crean las tablas, se cargan los catálogos y luego los permisos.
+Los documentos admiten hasta 20 caracteres. El tipo `P` utiliza las reglas de organizaciones. Los nombres de una cuenta no se sincronizan con fichas locales al editarlos.

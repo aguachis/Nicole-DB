@@ -1,7 +1,7 @@
 CREATE TABLE public.company_emission_point (
     company_emission_point_id uuid NOT NULL DEFAULT uuidv7(),
     company_branch_id uuid NOT NULL,
-    emission_point_code varchar(10) NOT NULL,
+    emission_point_code varchar(3) NOT NULL,
     name varchar(150),
     status char(1) NOT NULL DEFAULT 'A',
     created_by varchar(80) NOT NULL,
@@ -19,6 +19,6 @@ CREATE TABLE public.company_emission_point (
     CONSTRAINT fk_company_emission_point_status
         FOREIGN KEY (status)
         REFERENCES public.entity_status (status_code),
-    CONSTRAINT ck_company_emission_point_code
-        CHECK (emission_point_code <> '' AND emission_point_code !~ '[[:space:]]')
+    CONSTRAINT ck_company_emission_point_name CHECK (name ~ '[^[:space:]]'),
+    CONSTRAINT ck_company_emission_point_code CHECK (emission_point_code ~ '^[0-9]{3}$')
 );

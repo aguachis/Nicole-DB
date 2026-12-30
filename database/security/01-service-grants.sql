@@ -1,4 +1,4 @@
--- Solo para una base dedicada a Nicole, después de 00-create-roles.sql y 11-sessions.sql.
+-- Solo para una base dedicada a Nicole, después de 00-create-roles.sql y 14-invitations.sql.
 -- Ejecutar como propietario de la base y de los objetos, sin CREATEROLE.
 BEGIN;
 SET LOCAL search_path = pg_catalog, pg_temp;
@@ -42,16 +42,25 @@ TO nicole_registration;
 GRANT EXECUTE ON FUNCTION
     public.get_login_credentials, public.finish_login, public.list_session_profiles,
     public.open_session, public.validate_session, public.logout_session,
+    public.get_session_context, public.get_session_credentials, public.switch_session, public.confirm_account_data,
     public.request_password_reset, public.reset_password, public.change_password,
-    public.request_email_verification, public.verify_email
+    public.request_email_verification, public.verify_email,
+    public.list_my_invitations, public.accept_company_invitation, public.reject_company_invitation,
+    public.list_my_notifications, public.mark_notification_read
 TO nicole_auth;
 
 GRANT EXECUTE ON FUNCTION
     public.has_effective_permission,
+    public.list_registered_companies, public.approve_company,
+    public.get_company_setup, public.save_company_setup, public.complete_company_setup,
     public.validate_identification, public.resolve_person, public.add_person_identification,
-    public.create_user,
+    public.update_person,
     public.create_client, public.update_client, public.deactivate_client, public.reactivate_client,
-    public.list_company_branches, public.assign_company_access, public.revoke_company_access,
-    public.set_company_access_blocked, public.set_company_parent, public.get_company_hierarchy
+    public.list_company_branches, public.revoke_company_access,
+    public.set_company_access_blocked, public.set_company_parent, public.get_company_hierarchy,
+    public.set_profile_delegation, public.list_profile_delegations,
+    public.assign_user_profile, public.revoke_user_profile,
+    public.create_company_invitation, public.resend_company_invitation,
+    public.cancel_company_invitation, public.list_company_invitations
 TO nicole_api;
 COMMIT;

@@ -39,11 +39,11 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.validate_identification FROM PUBLIC;
 
 -- Una cédula y un RUC potencialmente relacionados comparten bloqueo incluso antes de existir.
-CREATE OR REPLACE FUNCTION nicole_private.lock_document(p_code text, p_value text)
+CREATE OR REPLACE FUNCTION nicole_private.lock_document(p_company_id uuid, p_code text, p_value text)
 RETURNS void LANGUAGE sql SET search_path = pg_catalog, pg_temp
 AS $$
     SELECT pg_advisory_xact_lock(hashtextextended(
-        CASE WHEN p_code IN ('CEDULA', 'RUC') THEN 'CI:' || left(p_value, 10)
+        p_company_id::text || ':' || CASE WHEN p_code IN ('CEDULA', 'RUC') THEN 'CI:' || left(p_value, 10)
              ELSE p_code || ':' || p_value END, 0));
 $$;
 REVOKE EXECUTE ON FUNCTION nicole_private.lock_document FROM PUBLIC;
@@ -59,7 +59,7 @@ DECLARE
     normalized text;
 BEGIN
     SELECT person_type INTO kind FROM public.person
-    WHERE person_id = NEW.person_id AND status = 'A' FOR SHARE;
+    WHERE company_id = NEW.company_id AND person_id = NEW.person_id AND status = 'A' FOR SHARE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Persona inexistente o inactiva' USING ERRCODE = 'N2002';
     END IF;
@@ -67,13 +67,13 @@ BEGIN
     WHERE identification_type_id = NEW.identification_type_id FOR SHARE;
     SELECT v.normalized_identification INTO normalized
     FROM public.validate_identification(doc_code, NEW.identification, kind) v;
-    PERFORM nicole_private.lock_document(doc_code, normalized);
+    PERFORM nicole_private.lock_document(NEW.company_id, doc_code, normalized);
 
     IF kind = 'N' AND doc_code IN ('CEDULA', 'RUC') AND EXISTS (
         SELECT FROM public.person_identification i
         JOIN public.identification_type t USING (identification_type_id)
-        JOIN public.person p USING (person_id)
-        WHERE t.code = CASE doc_code WHEN 'CEDULA' THEN 'RUC' ELSE 'CEDULA' END
+        JOIN public.person p USING (company_id, person_id)
+        WHERE i.company_id = NEW.company_id AND t.code = CASE doc_code WHEN 'CEDULA' THEN 'RUC' ELSE 'CEDULA' END
           AND left(i.normalized_identification, 10) = left(normalized, 10)
           AND p.person_type = 'N' AND p.person_id <> NEW.person_id
     ) THEN
@@ -86,7 +86,7 @@ $$;
 REVOKE EXECUTE ON FUNCTION nicole_private.check_person_document FROM PUBLIC;
 
 CREATE OR REPLACE TRIGGER check_person_document
-BEFORE INSERT OR UPDATE OF person_id, identification_type_id, identification
+BEFORE INSERT OR UPDATE OF company_id, person_id, identification_type_id, identification
 ON public.person_identification FOR EACH ROW EXECUTE FUNCTION nicole_private.check_person_document();
 
 CREATE OR REPLACE FUNCTION public.resolve_person(
@@ -112,7 +112,7 @@ BEGIN
     FROM public.person_identification i
     JOIN public.person p ON p.person_id = i.person_id
     JOIN public.identification_type t ON t.identification_type_id = i.identification_type_id
-    WHERE i.identification_type_id = doc.identification_type_id
+    WHERE i.company_id = p_company_id AND i.identification_type_id = doc.identification_type_id
       AND i.normalized_identification = doc.normalized_identification;
     IF NOT FOUND THEN
         RETURN;

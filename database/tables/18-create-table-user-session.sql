@@ -1,9 +1,11 @@
--- La sesión se crea después de elegir un perfil. El UUID es interno, no es la credencial.
+-- El UUID es interno. La credencial rota al cambiar de ámbito o de perfil.
 CREATE TABLE public.user_session (
     user_session_id uuid NOT NULL DEFAULT uuidv7(),
     user_id uuid NOT NULL,
-    company_id uuid NOT NULL,
-    profile_id uuid NOT NULL,
+    session_scope text NOT NULL,
+    company_id uuid,
+    profile_id uuid,
+    profile_withdrawn boolean NOT NULL DEFAULT false,
     token_hash bytea NOT NULL,
     created_at timestamptz(3) NOT NULL DEFAULT statement_timestamp(),
     last_seen_at timestamptz(3),
@@ -15,6 +17,11 @@ CREATE TABLE public.user_session (
     CONSTRAINT pk_user_session PRIMARY KEY (user_session_id),
     CONSTRAINT uq_user_session_token_hash UNIQUE (token_hash),
     CONSTRAINT ck_user_session_token_hash CHECK (octet_length(token_hash) = 32),
+    CONSTRAINT fk_user_session_user FOREIGN KEY (user_id) REFERENCES public.app_user (user_id),
+    CONSTRAINT ck_user_session_scope CHECK (
+        (session_scope = 'PERSONAL' AND company_id IS NULL AND profile_id IS NULL AND NOT profile_withdrawn)
+        OR (session_scope = 'COMPANY' AND company_id IS NOT NULL AND profile_id IS NOT NULL)
+    ),
     CONSTRAINT fk_user_session_assignment FOREIGN KEY (user_id, profile_id)
         REFERENCES public.user_profile (user_id, profile_id),
     CONSTRAINT fk_user_session_profile_company FOREIGN KEY (profile_id, company_id)
